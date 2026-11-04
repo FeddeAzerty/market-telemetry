@@ -1,0 +1,38 @@
+{
+  "meta": {
+    "symbol": "SPY",
+    "interval": "5min",
+    "currency": "USD",
+    "exchange_timezone": "America/New_York",
+    "exchange": "NYSE",
+    "mic_code": "ARCX",
+    "type": "ETF"
+  },
+  "values": [
+    {
+      "datetime": "2026-11-04 12:50:00",
+      "open": "768.73",
+      "high": "768.77",
+      "low": "768.22",
+      "close": "768.47",
+      "volume": "5746"
+    },
+    {
+      "datetime": "2026-11-04 12:45:00",
+      "open": "768.285",
+      "high": "768.99",
+      "low": "767.97",
+      "close": "768.715",
+      "volume": "20246"
+    },
+    {
+      "datetime": "2026-11-04 12:40:00",
+      "open": "768.08",
+      "high": "768.53",
+      "low": "767.92",
+      "close": "768.24",
+      "volume": "14731"
+    }
+  ],
+  "status": "ok"
+}
