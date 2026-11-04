@@ -1,0 +1,17 @@
+{
+  "symbol": "AAPL",
+  "name": "Apple Inc.",
+  "sector": "Information Technology",
+  "sub_industry": "Technology Hardware, Storage & Peripherals",
+  "quote": {
+    "price": 353.02,
+    "change": 21.12,
+    "change_pct": 6.3634,
+    "open": 336.4425,
+    "high": 354.5,
+    "low": 336.4425,
+    "prev_close": 331.9,
+    "as_of": "2026-11-04T18:29:32Z",
+    "is_stale": false
+  }
+}

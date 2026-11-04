@@ -1,0 +1,68 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/env.dart';
+import '../core/api_client.dart';
+import '../data/market_repository.dart';
+import '../models/chart.dart';
+import '../models/company.dart';
+import '../models/market.dart';
+
+typedef ChartRequest = ({String? symbol, ChartRange range});
+
+final apiClientProvider = Provider<ApiClient>((ref) {
+  final client = ApiClient(baseUrl: Env.apiBaseUrl);
+  ref.onDispose(client.close);
+  return client;
+});
+
+final marketRepositoryProvider = Provider<MarketRepository>(
+  (ref) => MarketRepository(ref.watch(apiClientProvider)),
+);
+
+final marketSummaryProvider = FutureProvider.autoDispose<MarketSummary>(
+  (ref) => ref.watch(marketRepositoryProvider).summary(),
+);
+
+final moversProvider = FutureProvider.autoDispose<Movers>(
+  (ref) => ref.watch(marketRepositoryProvider).movers(),
+);
+
+final chartProvider = FutureProvider.autoDispose.family<PriceChart, ChartRequest>(
+  (ref, request) =>
+      ref.watch(marketRepositoryProvider).chart(request.range, symbol: request.symbol),
+);
+
+final sectorsProvider = FutureProvider<List<String>>(
+  (ref) => ref.watch(marketRepositoryProvider).sectors(),
+);
+
+class CompaniesQueryNotifier extends Notifier<CompaniesQuery> {
+  @override
+  CompaniesQuery build() => const CompaniesQuery();
+
+  void setSearch(String search) => state = state.copyWith(search: search, page: 1);
+
+  void setSector(String? sector) => state = state.copyWith(sector: () => sector, page: 1);
+
+  void sortBy(CompanySort sort) {
+    final ascending = state.sort == sort ? !state.ascending : _defaultAscending(sort);
+    state = state.copyWith(sort: sort, ascending: ascending, page: 1);
+  }
+
+  void goToPage(int page) => state = state.copyWith(page: page);
+
+  static bool _defaultAscending(CompanySort sort) =>
+      sort != CompanySort.changePct && sort != CompanySort.price;
+}
+
+final companiesQueryProvider = NotifierProvider<CompaniesQueryNotifier, CompaniesQuery>(
+  CompaniesQueryNotifier.new,
+);
+
+final companiesProvider = FutureProvider.autoDispose<CompanyPage>(
+  (ref) => ref.watch(marketRepositoryProvider).companies(ref.watch(companiesQueryProvider)),
+);
+
+final companyDetailProvider = FutureProvider.autoDispose.family<CompanyDetail, String>(
+  (ref, symbol) => ref.watch(marketRepositoryProvider).company(symbol),
+);

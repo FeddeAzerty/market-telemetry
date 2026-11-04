@@ -1,0 +1,63 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:market_telemetry/app.dart';
+import 'package:market_telemetry/core/api_client.dart';
+import 'package:market_telemetry/core/retry.dart';
+import 'package:market_telemetry/models/json.dart';
+import 'package:market_telemetry/providers/providers.dart';
+
+String fixtureText(String name) => File('test/fixtures/$name.json').readAsStringSync();
+
+Json fixture(String name) => jsonDecode(fixtureText(name)) as Json;
+
+const testBaseUrl = 'http://api.test/api/v1';
+
+final fixtureRoutes = <String, String>{
+  '/api/v1/market/summary': 'market_summary',
+  '/api/v1/market/chart': 'spy_chart_1d',
+  '/api/v1/market/movers': 'movers',
+  '/api/v1/companies': 'companies_page',
+  '/api/v1/companies/sectors': 'sectors',
+  '/api/v1/companies/AAPL': 'company_aapl',
+  '/api/v1/companies/AAPL/chart': 'aapl_chart_1m',
+};
+
+class FakeBackend {
+  final requests = <Uri>[];
+
+  http.Client get client => MockClient((request) async {
+    requests.add(request.url);
+    final name = fixtureRoutes[request.url.path];
+    if (name == null) {
+      return http.Response(fixtureText('error_404'), 404);
+    }
+    return http.Response(fixtureText(name), 200, headers: {'content-type': 'application/json'});
+  });
+}
+
+Future<FakeBackend> pumpApp(WidgetTester tester, {Size size = const Size(1280, 900)}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final backend = FakeBackend();
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: apiRetry,
+      overrides: [
+        apiClientProvider.overrideWithValue(
+          ApiClient(baseUrl: testBaseUrl, httpClient: backend.client),
+        ),
+      ],
+      child: const MarketTelemetryApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return backend;
+}

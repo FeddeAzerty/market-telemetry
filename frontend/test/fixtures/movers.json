@@ -1,0 +1,39 @@
+{
+  "as_of": "2026-11-04T18:15:38Z",
+  "gainers": [
+    {
+      "symbol": "XYZ",
+      "name": "Block, Inc.",
+      "sector": "Financials",
+      "price": 87.99,
+      "change": 11.99,
+      "change_pct": 15.7763
+    },
+    {
+      "symbol": "SWK",
+      "name": "Stanley Black & Decker",
+      "sector": "Industrials",
+      "price": 121.12,
+      "change": 16.5,
+      "change_pct": 15.7714
+    }
+  ],
+  "losers": [
+    {
+      "symbol": "FIS",
+      "name": "Fidelity National Information Services",
+      "sector": "Financials",
+      "price": 29.63,
+      "change": -9.36,
+      "change_pct": -24.0062
+    },
+    {
+      "symbol": "TRMB",
+      "name": "Trimble Inc.",
+      "sector": "Information Technology",
+      "price": 54.51,
+      "change": -11.1,
+      "change_pct": -16.9182
+    }
+  ]
+}
