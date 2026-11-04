@@ -135,3 +135,15 @@ def test_body_check_runs_inside_the_retry_loop(client: ProviderHttpClient) -> No
 
     assert client.get_json("/thing", {}, check=check) == {"ok": 1}
     assert route.call_count == 2
+
+
+@respx.mock
+def test_429_without_retry_after_waits_a_full_rate_window(
+    client: ProviderHttpClient, clock: FakeClock
+) -> None:
+    respx.get(f"{BASE}/thing").mock(side_effect=[httpx.Response(429), httpx.Response(200, json={})])
+    start = clock.now
+
+    client.get_json("/thing", {})
+
+    assert clock.now - start == pytest.approx(client.limiter.period)

@@ -94,6 +94,8 @@ class ProviderHttpClient:
         status = response.status_code
         if status == 429:
             retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+            if retry_after is None:
+                retry_after = self.limiter.period
             raise RateLimited(f"{self.provider}: HTTP 429", retry_after=retry_after)
         if status == 401:
             raise AuthError(f"{self.provider}: HTTP 401 on {path}")

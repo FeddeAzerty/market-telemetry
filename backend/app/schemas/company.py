@@ -1,0 +1,33 @@
+from datetime import datetime
+from typing import Literal
+
+from app.schemas.common import ApiModel, Number
+from app.schemas.market import QuoteOut
+
+SortField = Literal["symbol", "name", "sector", "price", "change_pct"]
+SortOrder = Literal["asc", "desc"]
+
+
+class CompanyRow(ApiModel):
+    symbol: str
+    name: str
+    sector: str | None
+    price: Number | None
+    change_pct: Number | None
+    as_of: datetime | None
+    is_stale: bool
+
+
+class CompanyPage(ApiModel):
+    items: list[CompanyRow]
+    total: int
+    page: int
+    page_size: int
+
+
+class CompanyDetail(ApiModel):
+    symbol: str
+    name: str
+    sector: str | None
+    sub_industry: str | None
+    quote: QuoteOut | None

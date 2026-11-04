@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.routers import health
+from app.routers import companies, health, market
 from app.services.scheduler import start_scheduler, stop_scheduler
 
 API_PREFIX = "/api/v1"
@@ -39,7 +39,8 @@ def create_app() -> FastAPI:
         allow_methods=["GET"],
         allow_headers=["*"],
     )
-    app.include_router(health.router, prefix=API_PREFIX)
+    for router in (health.router, market.router, companies.router):
+        app.include_router(router, prefix=API_PREFIX)
     return app
 
 
