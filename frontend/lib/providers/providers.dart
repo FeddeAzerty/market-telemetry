@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/env.dart';
@@ -9,6 +11,21 @@ import '../models/market.dart';
 
 typedef ChartRequest = ({String? symbol, ChartRange range});
 
+const openMarketRefresh = Duration(seconds: 60);
+const closedMarketRefresh = Duration(minutes: 10);
+
+extension AutoRefresh on Ref {
+  void refreshAfter(Duration interval) {
+    final timer = Timer(interval, invalidateSelf);
+    onDispose(timer.cancel);
+  }
+
+  void refreshWithMarket() {
+    final open = read(marketSummaryProvider).value?.marketOpen ?? false;
+    refreshAfter(open ? openMarketRefresh : closedMarketRefresh);
+  }
+}
+
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(baseUrl: Env.apiBaseUrl);
   ref.onDispose(client.close);
@@ -19,18 +36,28 @@ final marketRepositoryProvider = Provider<MarketRepository>(
   (ref) => MarketRepository(ref.watch(apiClientProvider)),
 );
 
-final marketSummaryProvider = FutureProvider.autoDispose<MarketSummary>(
-  (ref) => ref.watch(marketRepositoryProvider).summary(),
-);
+final marketSummaryProvider = FutureProvider.autoDispose<MarketSummary>((ref) async {
+  final summary = await ref.watch(marketRepositoryProvider).summary();
+  ref.refreshAfter(summary.marketOpen ? openMarketRefresh : closedMarketRefresh);
+  return summary;
+});
 
-final moversProvider = FutureProvider.autoDispose<Movers>(
-  (ref) => ref.watch(marketRepositoryProvider).movers(),
-);
+final moversProvider = FutureProvider.autoDispose<Movers>((ref) async {
+  final movers = await ref.watch(marketRepositoryProvider).movers();
+  ref.refreshWithMarket();
+  return movers;
+});
 
-final chartProvider = FutureProvider.autoDispose.family<PriceChart, ChartRequest>(
-  (ref, request) =>
-      ref.watch(marketRepositoryProvider).chart(request.range, symbol: request.symbol),
-);
+final chartProvider = FutureProvider.autoDispose.family<PriceChart, ChartRequest>((
+  ref,
+  request,
+) async {
+  final chart = await ref
+      .watch(marketRepositoryProvider)
+      .chart(request.range, symbol: request.symbol);
+  if (request.range.isIntraday) ref.refreshWithMarket();
+  return chart;
+});
 
 final sectorsProvider = FutureProvider<List<String>>(
   (ref) => ref.watch(marketRepositoryProvider).sectors(),
@@ -63,6 +90,11 @@ final companiesProvider = FutureProvider.autoDispose<CompanyPage>(
   (ref) => ref.watch(marketRepositoryProvider).companies(ref.watch(companiesQueryProvider)),
 );
 
-final companyDetailProvider = FutureProvider.autoDispose.family<CompanyDetail, String>(
-  (ref, symbol) => ref.watch(marketRepositoryProvider).company(symbol),
-);
+final companyDetailProvider = FutureProvider.autoDispose.family<CompanyDetail, String>((
+  ref,
+  symbol,
+) async {
+  final detail = await ref.watch(marketRepositoryProvider).company(symbol);
+  ref.refreshWithMarket();
+  return detail;
+});

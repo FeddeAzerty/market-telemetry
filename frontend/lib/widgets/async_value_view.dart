@@ -9,27 +9,33 @@ class AsyncValueView<T> extends StatelessWidget {
     required this.value,
     required this.data,
     this.onRetry,
+    this.errorAction,
     this.loading,
+    this.keepPreviousOnReload = false,
   });
 
   final AsyncValue<T> value;
   final Widget Function(T data) data;
   final VoidCallback? onRetry;
+  final Widget? errorAction;
   final Widget? loading;
+  final bool keepPreviousOnReload;
 
   @override
   Widget build(BuildContext context) => value.when(
+    skipLoadingOnReload: keepPreviousOnReload,
     data: data,
-    error: (error, _) => ErrorMessage(error: error, onRetry: onRetry),
+    error: (error, _) => ErrorMessage(error: error, onRetry: onRetry, action: errorAction),
     loading: () => loading ?? const Center(child: CircularProgressIndicator()),
   );
 }
 
 class ErrorMessage extends StatelessWidget {
-  const ErrorMessage({super.key, required this.error, this.onRetry});
+  const ErrorMessage({super.key, required this.error, this.onRetry, this.action});
 
   final Object error;
   final VoidCallback? onRetry;
+  final Widget? action;
 
   String get _message => error is ApiException
       ? (error as ApiException).message
@@ -38,6 +44,11 @@ class ErrorMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final button =
+        action ??
+        (onRetry == null
+            ? null
+            : FilledButton.tonal(onPressed: onRetry, child: const Text('Try again')));
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -47,10 +58,7 @@ class ErrorMessage extends StatelessWidget {
             Icon(Icons.cloud_off_outlined, size: 40, color: theme.colorScheme.error),
             const SizedBox(height: 12),
             Text(_message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              FilledButton.tonal(onPressed: onRetry, child: const Text('Try again')),
-            ],
+            if (button != null) ...[const SizedBox(height: 16), button],
           ],
         ),
       ),

@@ -26,10 +26,14 @@ final fixtureRoutes = <String, String>{
   '/api/v1/companies/sectors': 'sectors',
   '/api/v1/companies/AAPL': 'company_aapl',
   '/api/v1/companies/AAPL/chart': 'aapl_chart_1m',
+  '/api/v1/companies/KVUE': 'company_kvue',
+  '/api/v1/companies/KVUE/chart': 'kvue_chart_1d',
 };
 
 class FakeBackend {
   final requests = <Uri>[];
+
+  Iterable<Uri> requestsTo(String path) => requests.where((u) => u.path == '/api/v1$path');
 
   http.Client get client => MockClient((request) async {
     requests.add(request.url);
