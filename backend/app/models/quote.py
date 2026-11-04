@@ -26,9 +26,7 @@ class Quote(Base):
     low: Mapped[Decimal | None] = mapped_column(Price)
     prev_close: Mapped[Decimal | None] = mapped_column(Price)
     as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    fetched_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     provider: Mapped[str] = mapped_column(String(32))
 
     instrument: Mapped["Instrument"] = relationship(back_populates="quote")

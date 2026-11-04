@@ -4,12 +4,22 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import BACKEND_DIR, get_settings
 from app.db.session import get_db
 from app.main import create_app
+from app.services.ingestion.runs import SessionFactory
+
+
+@pytest.fixture(scope="session", autouse=True)
+def scheduler_disabled() -> Iterator[None]:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("ENABLE_SCHEDULER", "false")
+        get_settings.cache_clear()
+        yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture(scope="session")
@@ -27,16 +37,25 @@ def engine() -> Iterator[Engine]:
 
 
 @pytest.fixture
-def db(engine: Engine) -> Iterator[Session]:
-    connection = engine.connect()
-    transaction = connection.begin()
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+def connection(engine: Engine) -> Iterator[Connection]:
+    conn = engine.connect()
+    transaction = conn.begin()
     try:
-        yield session
+        yield conn
     finally:
-        session.close()
         transaction.rollback()
-        connection.close()
+        conn.close()
+
+
+@pytest.fixture
+def session_factory(connection: Connection) -> SessionFactory:
+    return sessionmaker(bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False)
+
+
+@pytest.fixture
+def db(session_factory: SessionFactory) -> Iterator[Session]:
+    with session_factory() as session:
+        yield session
 
 
 @pytest.fixture

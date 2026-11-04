@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     history_provider: str = "twelvedata"
     finnhub_api_key: str = ""
     twelvedata_api_key: str = ""
+    twelvedata_daily_credits: int = 800
 
     enable_scheduler: bool = True
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:8080"]

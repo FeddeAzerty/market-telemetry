@@ -73,9 +73,7 @@ class ProviderHttpClient:
     def close(self) -> None:
         self._client.close()
 
-    def get_json(
-        self, path: str, params: dict[str, Any], check: BodyCheck | None = None
-    ) -> Any:
+    def get_json(self, path: str, params: dict[str, Any], check: BodyCheck | None = None) -> Any:
         retrying = Retrying(
             retry=retry_if_exception_type(TransientProviderError),
             stop=stop_after_attempt(self.max_attempts),
@@ -127,5 +125,8 @@ class ProviderHttpClient:
         delay = state.next_action.sleep if state.next_action else 0
         log.warning(
             "%s attempt %d failed (%s); retrying in %.1fs",
-            self.provider, state.attempt_number, exc, delay,
+            self.provider,
+            state.attempt_number,
+            exc,
+            delay,
         )

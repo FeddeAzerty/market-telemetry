@@ -1,8 +1,15 @@
 import json
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from app.services.ingestion.history import daily_ts
+from app.services.providers.base import BarData, QuoteData
+
 FIXTURES = Path(__file__).parent / "fixtures"
+AS_OF = datetime(2026, 11, 4, 17, 0, tzinfo=UTC)
+NOW = datetime(2026, 11, 4, 22, 0, tzinfo=UTC)
 
 
 def load_fixture(name: str) -> Any:
@@ -23,3 +30,53 @@ class FakeClock:
 
     def advance(self, seconds: float) -> None:
         self.now += seconds
+
+
+class FakeQuoteProvider:
+    name = "fake"
+
+    def __init__(self, responses: dict[str, Any] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[str] = []
+
+    def get_quote(self, symbol: str) -> Any:
+        self.calls.append(symbol)
+        result = self.responses[symbol]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class FakeHistoryProvider:
+    name = "fake"
+
+    def __init__(self, responses: dict[str, Any] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[tuple[str, Any, int]] = []
+
+    def get_bars(self, symbol: str, interval: Any, outputsize: int) -> Any:
+        self.calls.append((symbol, interval, outputsize))
+        result = self.responses.get(symbol, [])
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def quote(symbol: str, price: str = "100", as_of: datetime = AS_OF) -> QuoteData:
+    p = Decimal(price)
+    return QuoteData(
+        symbol=symbol,
+        price=p,
+        change=Decimal("1"),
+        change_pct=Decimal("1.01"),
+        open=p - 1,
+        high=p + 2,
+        low=p - 2,
+        prev_close=p - 1,
+        as_of=as_of,
+    )
+
+
+def bar(day: date, close: str = "50", volume: int | None = 1000) -> BarData:
+    c = Decimal(close)
+    return BarData(ts=daily_ts(day), open=c, high=c, low=c, close=c, volume=volume)

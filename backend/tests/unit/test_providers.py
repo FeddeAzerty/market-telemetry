@@ -156,7 +156,9 @@ def test_registry_requires_api_key() -> None:
 @respx.mock
 def test_registry_sends_auth_headers() -> None:
     settings = Settings(finnhub_api_key="fk", twelvedata_api_key="tk")
-    fh_route = respx.get(f"{finnhub.BASE_URL}/quote").respond(200, json=load_fixture("finnhub_quote_spy.json"))
+    fh_route = respx.get(f"{finnhub.BASE_URL}/quote").respond(
+        200, json=load_fixture("finnhub_quote_spy.json")
+    )
     td_route = respx.get(f"{twelvedata.BASE_URL}/time_series").respond(
         200, json=load_fixture("twelvedata_daily_spy.json")
     )

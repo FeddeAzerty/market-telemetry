@@ -107,9 +107,7 @@ def test_retry_wait_is_capped(client: ProviderHttpClient, clock: FakeClock) -> N
 
 @respx.mock
 @pytest.mark.parametrize(("status", "error"), [(401, AuthError), (403, NotEntitled)])
-def test_auth_errors_are_not_retried(
-    client: ProviderHttpClient, status: int, error: type[Exception]
-) -> None:
+def test_auth_errors_are_not_retried(client: ProviderHttpClient, status: int, error: type[Exception]) -> None:
     route = respx.get(f"{BASE}/thing").respond(status)
 
     with pytest.raises(error):

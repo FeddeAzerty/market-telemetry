@@ -39,7 +39,11 @@ def test_normalize_symbol_rejects_invalid(raw: str) -> None:
 
 
 def test_read_constituents_parses_rows(tmp_path: Path) -> None:
-    path = write_csv(tmp_path, 'AAPL,Apple Inc.,Information Technology,"Technology Hardware, Storage & Peripherals"\nbrk-b,Berkshire Hathaway,Financials,Multi-Sector Holdings\n')
+    path = write_csv(
+        tmp_path,
+        'AAPL,Apple Inc.,Information Technology,"Technology Hardware, Storage & Peripherals"\n'
+        "brk-b,Berkshire Hathaway,Financials,Multi-Sector Holdings\n",
+    )
     rows = read_constituents(path)
     assert [r.symbol for r in rows] == ["AAPL", "BRK.B"]
     assert rows[0].sub_industry == "Technology Hardware, Storage & Peripherals"
