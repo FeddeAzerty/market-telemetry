@@ -50,10 +50,10 @@ void main() {
     testWidgets('tapping a mover opens its company page', (tester) async {
       await pumpApp(tester);
       final mover = find.byWidgetPredicate(
-        (w) => w is ListTile && (w.key as ValueKey<String>?)?.value.startsWith('mover-') == true,
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('mover-'),
       );
 
-      final key = tester.widget<ListTile>(mover.first).key! as ValueKey<String>;
+      final key = tester.widget(mover.first).key! as ValueKey<String>;
       await tester.tap(mover.first);
       await tester.pumpAndSettle();
 
@@ -177,6 +177,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(routerOf(tester).state.uri.path, Routes.companies);
     });
+  });
+
+  group('accessibility', () {
+    for (final (name, size) in [
+      ('desktop', const Size(1280, 900)),
+      ('phone', const Size(400, 800)),
+    ]) {
+      testWidgets('every screen lays out at 2x text size on $name', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(tester, size: size);
+
+        for (final location in [Routes.dashboard, Routes.companies, Routes.company('AAPL')]) {
+          await goTo(tester, location);
+          expect(tester.takeException(), isNull, reason: location);
+        }
+      });
+    }
   });
 
   group('shell', () {

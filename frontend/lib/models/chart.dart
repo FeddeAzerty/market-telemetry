@@ -50,6 +50,4 @@ class PriceChart {
   final double? baseline;
   final double? change;
   final double? changePct;
-
-  bool get isEmpty => points.isEmpty;
 }

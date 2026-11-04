@@ -45,14 +45,14 @@ class _ChartCardState extends ConsumerState<ChartCard> {
               spacing: 12,
               runSpacing: 8,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(widget.title, style: theme.textTheme.titleMedium),
-                    if (chart.value case final PriceChart c when c.changePct != null) ...[
-                      const SizedBox(width: 12),
+                    if (chart.value case final PriceChart c when c.changePct != null)
                       ChangeBadge(changePct: c.changePct),
-                    ],
                   ],
                 ),
                 SegmentedButton<ChartRange>(

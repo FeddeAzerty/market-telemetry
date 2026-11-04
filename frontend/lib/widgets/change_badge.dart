@@ -37,7 +37,7 @@ class ChangeBadge extends StatelessWidget {
           children: [
             Icon(icon, size: large ? 18 : 14, color: color),
             const SizedBox(width: 2),
-            Text(text, style: style),
+            Flexible(child: Text(text, style: style)),
           ],
         ),
       ),

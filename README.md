@@ -1,45 +1,229 @@
 # Market Telemetry
 
-A full-stack app for following the S&P 500 and its constituent companies, on web and mobile from one codebase.
+A full-stack app for following the S&P 500 and its 503 constituent companies: live prices, daily movers and price charts, on web and mobile from one Flutter codebase.
 
-> **Work in progress.** The backend data layer is in place; market data ingestion, the REST API and the Flutter app are being built next.
+A Python backend collects market data from free providers on a schedule, respects their rate limits, and caches everything in PostgreSQL. The app only ever talks to that backend.
 
-## Stack
+> **Not financial advice.** This is an educational portfolio project. Prices come from free data tiers and may be delayed or incomplete.
 
-- **Backend:** Python, FastAPI, SQLAlchemy, Alembic, APScheduler
-- **Database:** PostgreSQL 16 (Docker Compose)
-- **Frontend:** Flutter (web, Android, iOS), Riverpod, fl_chart
-- **Market data:** Finnhub (quotes) and Twelve Data (price history), behind a provider-agnostic interface
+## Screenshots
+
+| Dashboard | Companies | Company detail |
+| --- | --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Companies](docs/screenshots/companies.png) | ![Company detail](docs/screenshots/company-detail.png) |
+
+| Dashboard on a phone | Companies on a phone | Dark mode |
+| --- | --- | --- |
+| ![Dashboard on a phone](docs/screenshots/dashboard-mobile.png) | ![Companies on a phone](docs/screenshots/companies-mobile.png) | ![Dark mode](docs/screenshots/company-detail-dark.png) |
+
+## Features
+
+- **Dashboard:** the S&P 500's latest value and daily change, a 1D / 1M / 1Y chart, and the day's top gainers and losers. It refreshes every 60 seconds while the market is open.
+- **Companies:** all S&P 500 constituents with search by ticker or name, sector filters, sorting and paging. Desktop gets a sortable table and phones get a card list.
+- **Company detail:** price, daily change, open / high / low / previous close, and a price chart.
+- **Honest data:** the S&P 500 is shown through the SPY ETF and labeled as such. Every price carries an "as of" time, and quotes that aren't from the latest trading session are flagged and left out of top movers.
+- **Responsive and accessible:** a navigation rail on wide screens, a bottom bar on phones, light and dark themes, and layouts tested at 2× text size.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client
+        app["Flutter app<br/>web · Android · iOS"]
+    end
+    subgraph Backend["FastAPI backend"]
+        api["REST API<br/>/api/v1"]
+        jobs["Scheduled jobs<br/>APScheduler"]
+        providers["Provider layer<br/>rate limiter + retries"]
+    end
+    db[("PostgreSQL")]
+    finnhub["Finnhub<br/>live quotes"]
+    twelve["Twelve Data<br/>price history"]
+
+    app -- HTTP/JSON --> api
+    api -- reads --> db
+    jobs -- writes --> db
+    jobs --> providers
+    providers --> finnhub
+    providers --> twelve
+```
+
+User requests never reach a market data provider. They read from PostgreSQL, which the scheduled jobs keep up to date:
+
+| Job | When (New York time) | What it does |
+| --- | --- | --- |
+| SPY quote | Every minute while the market is open | Keeps the headline number fresh |
+| Quote sweep | Every 10 minutes while the market is open | Refreshes all 504 quotes, oldest first (~9 min at 55 calls/min) |
+| SPY intraday | Every 5 minutes while the market is open | 5-minute bars for the dashboard chart |
+| Close of day | Just after the close, including 1pm early closes | Final sweep, saves each company's daily bar, prunes old intraday data |
+| History fill | At startup and 18:00 | Fills or repairs one year of daily history within the daily API budget |
+
+The jobs know the NYSE calendar, including holidays and early closes. Every run is logged in the database, so the API can report freshness and a restart never loses progress.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| API | Python 3.11, FastAPI, Pydantic v2 |
+| Data | PostgreSQL 16, SQLAlchemy 2.1, Alembic |
+| Jobs | APScheduler, httpx, tenacity |
+| App | Flutter, Riverpod 3, go_router, fl_chart |
+| Market data | Finnhub (quotes), Twelve Data (history), behind a provider-agnostic interface |
+| Quality | pytest + respx, flutter_test, ruff, flutter analyze |
+
+## Project structure
+
+```
+market-telemetry/
+├── docker-compose.yml            PostgreSQL (port 5433) with an auto-created test database
+├── .env.example                  Configuration template
+├── backend/
+│   ├── app/
+│   │   ├── core/                 Settings, logging, NYSE market calendar
+│   │   ├── models/               SQLAlchemy models
+│   │   ├── schemas/              Pydantic response models
+│   │   ├── routers/              API endpoints
+│   │   ├── services/
+│   │   │   ├── providers/        Finnhub and Twelve Data adapters
+│   │   │   ├── http/             Rate limiter and retrying HTTP client
+│   │   │   ├── ingestion/        Seeding, quote sweeps, history, run tracking
+│   │   │   ├── queries/          Read-side logic for the API
+│   │   │   ├── jobs.py           Scheduled job definitions
+│   │   │   └── scheduler.py      APScheduler setup
+│   │   ├── cli.py                Manual commands (seed, quotes, backfill, ...)
+│   │   └── main.py               FastAPI app
+│   ├── alembic/                  Database migrations
+│   ├── data/                     S&P 500 constituents CSV
+│   └── tests/                    Unit and API tests, recorded provider responses
+├── frontend/
+│   ├── lib/
+│   │   ├── core/                 API client, retry policy, formatters
+│   │   ├── models/               Typed API models
+│   │   ├── providers/            Riverpod state
+│   │   ├── screens/              Dashboard, companies, company detail
+│   │   └── widgets/              Charts, badges, shared layout
+│   └── test/                     Widget and unit tests, recorded API responses
+└── docs/screenshots/
+```
 
 ## Getting started
 
-Requirements: Docker Desktop, Python 3.11+.
+### Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- Python 3.11 or newer
+- Flutter 3.32 or newer (Android Studio for the Android emulator)
+- Free API keys from [Finnhub](https://finnhub.io/register) and [Twelve Data](https://twelvedata.com/pricing)
+
+### 1. Configure
 
 ```bash
-cp .env.example .env            # then add your API keys
-docker compose up -d            # Postgres on localhost:5433
+cp .env.example .env
+```
 
+Add your `FINNHUB_API_KEY` and `TWELVEDATA_API_KEY` to `.env`. It is git-ignored.
+
+### 2. Start the database
+
+```bash
+docker compose up -d
+```
+
+### 3. Run the backend
+
+```bash
 cd backend
 python -m venv .venv
-.venv/Scripts/activate          # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
 
 alembic upgrade head            # create the schema
 python -m app.cli seed          # load the S&P 500 constituents
-uvicorn app.main:app --reload   # API docs at http://localhost:8000/docs
+uvicorn app.main:app --port 8000
 ```
 
-Run the tests (Postgres must be running):
+Interactive API docs are at http://localhost:8000/docs.
+
+On first start, the scheduler fetches a quote for every company (about 9 minutes) and fills a year of price history in the background (about 75 minutes, limited by Twelve Data's free tier of 8 calls per minute). The app works while this runs; charts fill in as history arrives.
+
+### 4. Run the app
+
+```bash
+cd frontend
+flutter pub get
+flutter run                      # Android emulator or a connected device
+flutter run -d edge --web-port 8080   # or a browser (Chrome works too)
+```
+
+The app connects to `http://localhost:8000` (or `10.0.2.2:8000` from the Android emulator). To point it at another backend:
+
+```bash
+flutter run --dart-define=API_BASE_URL=https://example.com/api/v1
+```
+
+For web, keep `--web-port 8080`: the backend's CORS settings allow that origin by default (`CORS_ORIGINS` in `.env`).
+
+## API
+
+All endpoints are under `/api/v1` and documented at `/docs`.
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/health` | Database status and the latest run of each job |
+| GET | `/market/summary` | S&P 500 proxy (SPY) quote, market open/closed, last refresh |
+| GET | `/market/chart?range=1D\|1M\|1Y` | SPY price series |
+| GET | `/market/movers?limit=5` | Top gainers and losers |
+| GET | `/companies?search=&sector=&sort=&order=&page=&page_size=` | Paged, filterable, sortable company list |
+| GET | `/companies/sectors` | Sector names |
+| GET | `/companies/{symbol}` | Company details and latest quote |
+| GET | `/companies/{symbol}/chart?range=1D\|1M\|1Y` | Company price series |
+
+## Testing
 
 ```bash
 cd backend
-pytest
+pytest                  # 137 tests, against a real PostgreSQL test database
+ruff check . && ruff format --check .
+
+cd frontend
+flutter test            # 42 tests
+flutter analyze
 ```
+
+Backend tests use recorded responses from the real provider APIs, so they never hit the network or spend API credits. Flutter widget tests run the full app (UI, state, API client, JSON parsing) against recorded responses from the real backend.
+
+## Manual commands
+
+```bash
+cd backend
+python -m app.cli seed                       # reload constituents from the CSV
+python -m app.cli quotes [--symbols AAPL,MSFT] [--missing-only]
+python -m app.cli backfill [--max-calls 50] [--symbols AAPL]
+python -m app.cli intraday                   # SPY 5-minute bars
+python -m app.cli daily-bars [--date 2026-11-04]
+```
+
+## Engineering highlights
+
+- **Rate limits respected:** a shared, thread-safe limiter per provider runs just under each free tier's limit. Temporary failures retry with exponential backoff and jitter, and a 429 pauses every job using that provider for a full rate-limit window. Twelve Data's daily budget is counted from the database, so restarts can't overspend it.
+- **Provider-agnostic:** quotes and history are separate interfaces, chosen in `.env`. Adding another provider means one adapter file.
+- **Exact prices:** stored as `NUMERIC`, never floats.
+- **Time zones handled explicitly:** market hours and job schedules run on New York time. Daily bars are keyed by trading date, and intraday data is stored in UTC.
+- **Restart-safe jobs:** runs save their progress as they go, stop cleanly between tickers, and are marked interrupted if the process dies.
+
+## Limitations
+
+- The S&P 500 index itself requires a paid data plan, so the app shows the SPY ETF, which tracks it closely, and labels it clearly.
+- Company intraday charts are built from the backend's own quote samples (about every 10 minutes); SPY gets true 5-minute bars.
+- Free-tier data may be delayed.
+- iOS builds require a Mac.
+- For static web hosting, build with `flutter build web --pwa-strategy=none` and rewrite unknown paths to `index.html`.
 
 ## Data sources
 
-The S&P 500 constituent list in `backend/data/sp500_constituents.csv` comes from the [datasets/s-and-p-500-companies](https://github.com/datasets/s-and-p-500-companies) project (ODC Public Domain Dedication and License).
+- Market data: [Finnhub](https://finnhub.io) and [Twelve Data](https://twelvedata.com).
+- S&P 500 constituents: [datasets/s-and-p-500-companies](https://github.com/datasets/s-and-p-500-companies) (Open Data Commons Public Domain Dedication and License).
 
 ## Disclaimer
 
-This project is for educational and portfolio purposes only. Market data may be delayed or inaccurate. **Nothing here is financial advice.**
+This project is for educational and portfolio purposes only. Market data may be delayed, incomplete or inaccurate. **Nothing here is financial advice**, and it should not be used to make investment decisions.

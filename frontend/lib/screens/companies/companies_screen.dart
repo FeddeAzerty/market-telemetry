@@ -210,7 +210,7 @@ class _Pager extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text('$first–$last of ${page.total}'),
+              Flexible(child: Text('$first–$last of ${page.total}', textAlign: TextAlign.end)),
               const SizedBox(width: 8),
               IconButton(
                 tooltip: 'Previous page',

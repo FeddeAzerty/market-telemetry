@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/formatters.dart';
 import '../../models/market.dart';
 import '../../providers/providers.dart';
 import '../../router.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/async_value_view.dart';
-import '../../widgets/change_badge.dart';
+import '../../widgets/quote_row.dart';
 
 class MoversCard extends ConsumerWidget {
   const MoversCard({super.key});
@@ -95,26 +93,12 @@ class _MoverTile extends StatelessWidget {
   final Mover mover;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListTile(
-      key: Key('mover-${mover.symbol}'),
-      dense: true,
-      onTap: () => context.go(Routes.company(mover.symbol)),
-      title: Text(mover.symbol, style: theme.textTheme.titleSmall),
-      subtitle: Text(mover.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            formatPrice(mover.price),
-            style: theme.textTheme.bodyMedium?.copyWith(fontFeatures: tabularFigures),
-          ),
-          const SizedBox(height: 2),
-          ChangeBadge(changePct: mover.changePct),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => QuoteRow(
+    key: Key('mover-${mover.symbol}'),
+    symbol: mover.symbol,
+    subtitle: mover.name,
+    price: mover.price,
+    changePct: mover.changePct,
+    onTap: () => context.go(Routes.company(mover.symbol)),
+  );
 }
