@@ -31,3 +31,5 @@ String formatTime(DateTime moment) => _time.format(moment.toLocal());
 String formatDay(DateTime tradingDate) => _day.format(tradingDate.toUtc());
 
 String formatMonth(DateTime tradingDate) => _month.format(tradingDate.toUtc());
+
+String formatMarketCap(double? value) => value == null ? '—' : _compactPrice.format(value);

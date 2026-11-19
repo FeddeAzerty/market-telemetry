@@ -20,9 +20,10 @@ from app.services.ingestion.history import (
     record_daily_bars,
     refresh_benchmark_intraday,
 )
+from app.services.ingestion.profiles import ImageSource, refresh_profiles
 from app.services.ingestion.quotes import refresh_quotes
 from app.services.ingestion.runs import SessionFactory
-from app.services.providers.base import HistoryProvider, QuoteProvider
+from app.services.providers.base import HistoryProvider, ProfileProvider, QuoteProvider
 
 log = logging.getLogger(__name__)
 
@@ -51,12 +52,16 @@ class MarketJobs:
         history: HistoryProvider,
         daily_credit_limit: int,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        profiles: ProfileProvider | None = None,
+        images: ImageSource | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.quotes = quotes
         self.history = history
         self.daily_credit_limit = daily_credit_limit
         self.clock = clock
+        self.profiles = profiles
+        self.images = images
         self.stop_event = threading.Event()
 
     def stopping(self) -> bool:
@@ -126,3 +131,14 @@ class MarketJobs:
             should_stop=self.stopping,
         )
         refresh_benchmark_intraday(self.session_factory, self.history)
+
+    def update_profiles(self) -> None:
+        if self.profiles is None or self.images is None:
+            return
+        refresh_profiles(
+            self.session_factory,
+            self.profiles,
+            self.images,
+            now=self.clock(),
+            should_stop=self.stopping,
+        )

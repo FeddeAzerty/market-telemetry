@@ -12,9 +12,11 @@ from app.main import create_app
 from app.models import BarInterval, BarSource, Instrument
 from app.routers.deps import get_now
 from app.services.ingestion.history import daily_ts, upsert_bars
+from app.services.ingestion.profiles import upsert_profile
 from app.services.ingestion.quotes import upsert_quote
 from app.services.ingestion.seed import Constituent, seed_instruments
-from app.services.providers.base import BarData, QuoteData
+from app.services.providers.base import BarData, ProfileData, QuoteData
+from tests.helpers import png_bytes
 
 MARKET_OPEN_NOW = datetime(2026, 11, 4, 15, 0, tzinfo=UTC)
 TODAY_QUOTE = datetime(2026, 11, 4, 14, 55, tzinfo=UTC)
@@ -106,3 +108,47 @@ def at_time(db: Session) -> Iterator[Callable[[datetime], TestClient]]:
 @pytest.fixture
 def api(at_time: Callable[[datetime], TestClient], market: dict[str, int]) -> TestClient:
     return at_time(MARKET_OPEN_NOW)
+
+
+LOGO_PNG_SIZE = (16, 16)
+
+
+@pytest.fixture
+def logo_png() -> bytes:
+    return png_bytes(LOGO_PNG_SIZE)
+
+
+@pytest.fixture
+def profiles(db: Session, market: dict[str, int], logo_png: bytes) -> None:
+    caps = {"AAA": ("3000000000", True), "BBB": ("1000000000", False), "CCC": ("2000000000", True)}
+    caps["DDD"] = ("5000000000", False)
+    for symbol, (cap, has_logo) in caps.items():
+        data = ProfileData(
+            symbol=symbol,
+            market_cap=Decimal(cap),
+            website=f"https://{symbol.lower()}.example/",
+            industry="Energy",
+            logo_url="https://logos.example/logo.png" if has_logo else None,
+        )
+        upsert_profile(db, market[symbol], data, MARKET_OPEN_NOW, logo=logo_png if has_logo else None)
+    db.commit()
+
+
+SPY_HISTORY_START = date(2025, 10, 1)
+
+
+def spy_close_on(day: date) -> Decimal:
+    return Decimal(600 + (day - SPY_HISTORY_START).days)
+
+
+@pytest.fixture
+def spy_history(db: Session, market: dict[str, int]) -> None:
+    daily = [
+        flat_bar(
+            daily_ts(SPY_HISTORY_START + timedelta(days=i)),
+            str(spy_close_on(SPY_HISTORY_START + timedelta(days=i))),
+        )
+        for i in range(399)
+    ]
+    upsert_bars(db, market["SPY"], BarInterval.DAILY, daily, BarSource.PROVIDER)
+    db.commit()

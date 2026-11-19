@@ -6,7 +6,8 @@ enum CompanySort {
   name('name'),
   sector('sector'),
   price('price'),
-  changePct('change_pct');
+  changePct('change_pct'),
+  marketCap('market_cap');
 
   const CompanySort(this.apiName);
 
@@ -75,8 +76,10 @@ class CompanyRow {
     required this.sector,
     required this.price,
     required this.changePct,
+    required this.marketCap,
     required this.asOf,
     required this.isStale,
+    required this.hasLogo,
   });
 
   factory CompanyRow.fromJson(Json json) => CompanyRow(
@@ -85,8 +88,10 @@ class CompanyRow {
     sector: json['sector'] as String?,
     price: readDoubleOrNull(json['price']),
     changePct: readDoubleOrNull(json['change_pct']),
+    marketCap: readDoubleOrNull(json['market_cap']),
     asOf: readTimeOrNull(json['as_of']),
     isStale: json['is_stale']! as bool,
+    hasLogo: json['has_logo']! as bool,
   );
 
   final String symbol;
@@ -94,8 +99,10 @@ class CompanyRow {
   final String? sector;
   final double? price;
   final double? changePct;
+  final double? marketCap;
   final DateTime? asOf;
   final bool isStale;
+  final bool hasLogo;
 }
 
 class CompanyPage {
@@ -121,13 +128,43 @@ class CompanyPage {
   int get pageCount => total == 0 ? 1 : (total / pageSize).ceil();
 }
 
+class PriceRange {
+  const PriceRange({required this.low, required this.high});
+
+  factory PriceRange.fromJson(Json json) =>
+      PriceRange(low: readDouble(json['low']), high: readDouble(json['high']));
+
+  final double low;
+  final double high;
+
+  double positionOf(double price) =>
+      high > low ? ((price - low) / (high - low)).clamp(0, 1).toDouble() : 0.5;
+}
+
+class PeriodChange {
+  const PeriodChange({required this.period, required this.changePct});
+
+  factory PeriodChange.fromJson(Json json) => PeriodChange(
+    period: json['period']! as String,
+    changePct: readDoubleOrNull(json['change_pct']),
+  );
+
+  final String period;
+  final double? changePct;
+}
+
 class CompanyDetail {
   const CompanyDetail({
     required this.symbol,
     required this.name,
     required this.sector,
     required this.subIndustry,
+    required this.marketCap,
+    required this.website,
+    required this.hasLogo,
     required this.quote,
+    required this.range52w,
+    required this.performance,
   });
 
   factory CompanyDetail.fromJson(Json json) => CompanyDetail(
@@ -135,12 +172,22 @@ class CompanyDetail {
     name: json['name']! as String,
     sector: json['sector'] as String?,
     subIndustry: json['sub_industry'] as String?,
+    marketCap: readDoubleOrNull(json['market_cap']),
+    website: json['website'] as String?,
+    hasLogo: json['has_logo']! as bool,
     quote: json['quote'] == null ? null : Quote.fromJson(json['quote']! as Json),
+    range52w: json['range_52w'] == null ? null : PriceRange.fromJson(json['range_52w']! as Json),
+    performance: readList(json['performance'], PeriodChange.fromJson),
   );
 
   final String symbol;
   final String name;
   final String? sector;
   final String? subIndustry;
+  final double? marketCap;
+  final String? website;
+  final bool hasLogo;
   final Quote? quote;
+  final PriceRange? range52w;
+  final List<PeriodChange> performance;
 }

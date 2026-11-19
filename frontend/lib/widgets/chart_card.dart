@@ -19,8 +19,12 @@ class ChartCard extends ConsumerStatefulWidget {
 
 class _ChartCardState extends ConsumerState<ChartCard> {
   ChartRange _range = ChartRange.day;
+  bool _compare = false;
 
-  ChartRequest get _request => (symbol: widget.symbol, range: _range);
+  bool get _canCompare => widget.symbol != null;
+
+  ChartRequest get _request =>
+      (symbol: widget.symbol, range: _range, compare: _canCompare && _compare);
 
   String _intervalNote(PriceChart chart) => switch (chart.interval) {
     '5min' => '5-minute bars',
@@ -32,6 +36,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
   Widget build(BuildContext context) {
     final chart = ref.watch(chartProvider(_request));
     final theme = Theme.of(context);
+    final note = theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
     return Card(
       child: Padding(
@@ -55,15 +60,30 @@ class _ChartCardState extends ConsumerState<ChartCard> {
                       ChangeBadge(changePct: c.changePct),
                   ],
                 ),
-                SegmentedButton<ChartRange>(
-                  showSelectedIcon: false,
-                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                  segments: [
-                    for (final r in ChartRange.values)
-                      ButtonSegment(value: r, label: Text(r.code), tooltip: _tooltip(r)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_canCompare)
+                      FilterChip(
+                        key: const Key('compare-toggle'),
+                        label: const Text('vs $benchmarkLabel'),
+                        tooltip: 'Compare with the S&P 500 (SPY) in % change',
+                        selected: _compare,
+                        onSelected: (on) => setState(() => _compare = on),
+                      ),
+                    SegmentedButton<ChartRange>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                      segments: [
+                        for (final r in ChartRange.values)
+                          ButtonSegment(value: r, label: Text(r.code), tooltip: _tooltip(r)),
+                      ],
+                      selected: {_range},
+                      onSelectionChanged: (s) => setState(() => _range = s.first),
+                    ),
                   ],
-                  selected: {_range},
-                  onSelectionChanged: (s) => setState(() => _range = s.first),
                 ),
               ],
             ),
@@ -81,11 +101,18 @@ class _ChartCardState extends ConsumerState<ChartCard> {
                 children: [
                   PriceChartView(chart: c),
                   const SizedBox(height: 8),
-                  Text(
-                    _intervalNote(c),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 4,
+                    children: [
+                      Text(_intervalNote(c), style: note),
+                      if (c.hasBenchmark)
+                        Text(
+                          '— ${c.symbol}   - - $benchmarkLabel (SPY), % change',
+                          key: const Key('compare-legend'),
+                          style: note,
+                        ),
+                    ],
                   ),
                 ],
               ),

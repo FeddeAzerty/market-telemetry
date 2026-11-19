@@ -11,7 +11,14 @@ from app.services.ingestion.runs import SessionFactory
 from app.services.ingestion.seed import Constituent, seed_instruments
 from app.services.jobs import INTRADAY_RESERVE, MarketJobs
 from app.services.scheduler import build_scheduler
-from tests.helpers import FakeHistoryProvider, FakeQuoteProvider, bar, quote
+from tests.helpers import (
+    FakeHistoryProvider,
+    FakeImages,
+    FakeProfileProvider,
+    FakeQuoteProvider,
+    bar,
+    quote,
+)
 
 OPEN = datetime(2026, 11, 4, 11, 0, tzinfo=EXCHANGE_TZ)
 CLOSED = datetime(2026, 11, 7, 11, 0, tzinfo=EXCHANGE_TZ)
@@ -131,6 +138,7 @@ def test_scheduler_registers_all_jobs(session_factory: SessionFactory, quotes: F
         "close_of_day",
         "daily_backfill",
         "initial_sync",
+        "profiles",
     }
 
 
@@ -164,3 +172,30 @@ def test_initial_sync_catches_up_after_downtime(db: Session, session_factory: Se
 
     assert provider.calls == ["BBB", "AAA"]
     assert [(symbol, interval) for symbol, interval, _ in history.calls] == [("SPY", BarInterval.INTRADAY)]
+
+
+def test_update_profiles_does_nothing_without_a_profile_provider(
+    session_factory: SessionFactory, quotes: FakeQuoteProvider
+) -> None:
+    make_jobs(session_factory, quotes, OPEN).update_profiles()
+
+
+def test_update_profiles_uses_the_configured_providers(
+    session_factory: SessionFactory, quotes: FakeQuoteProvider
+) -> None:
+    from app.services.providers.base import ProfileData
+
+    provider = FakeProfileProvider({"AAA": ProfileData("AAA", None, None, None, None)})
+    jobs = MarketJobs(
+        session_factory,
+        quotes,
+        FakeHistoryProvider(),
+        800,
+        clock=lambda: OPEN,
+        profiles=provider,
+        images=FakeImages(),
+    )
+
+    jobs.update_profiles()
+
+    assert provider.calls == ["AAA"]

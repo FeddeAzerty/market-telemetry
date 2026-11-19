@@ -4,16 +4,16 @@
   "is_proxy": true,
   "proxy_label": "SPY ETF (tracks the S&P 500)",
   "quote": {
-    "price": 768.08,
-    "change": 13.73,
-    "change_pct": 1.8201,
-    "open": 759.57,
-    "high": 775.64,
-    "low": 759.57,
-    "prev_close": 754.35,
-    "as_of": "2026-11-04T18:37:30Z",
+    "price": 730.2,
+    "change": -2.24,
+    "change_pct": -0.3058,
+    "open": 733.37,
+    "high": 735.06,
+    "low": 726.795,
+    "prev_close": 732.44,
+    "as_of": "2026-11-18T21:00:00Z",
     "is_stale": false
   },
-  "market_open": true,
-  "last_full_refresh": "2026-11-04T18:33:41.636122Z"
+  "market_open": false,
+  "last_full_refresh": "2026-11-19T04:25:46.094730Z"
 }

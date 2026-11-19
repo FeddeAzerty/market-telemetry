@@ -46,6 +46,15 @@ class QuoteData:
 
 
 @dataclass(frozen=True)
+class ProfileData:
+    symbol: str
+    market_cap: Decimal | None
+    website: str | None
+    industry: str | None
+    logo_url: str | None
+
+
+@dataclass(frozen=True)
 class BarData:
     ts: datetime
     open: Decimal
@@ -65,3 +74,9 @@ class HistoryProvider(Protocol):
     name: str
 
     def get_bars(self, symbol: str, interval: BarInterval, outputsize: int) -> list[BarData]: ...
+
+
+class ProfileProvider(Protocol):
+    name: str
+
+    def get_profile(self, symbol: str) -> ProfileData: ...

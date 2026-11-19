@@ -1,0 +1,89 @@
+{
+  "as_of": "2026-11-18T21:00:00Z",
+  "sectors": [
+    {
+      "sector": "Information Technology",
+      "market_cap": 11715492367096.06,
+      "change_pct": 1.1761,
+      "companies": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple Inc.",
+          "price": 352.45,
+          "change_pct": 0.1534,
+          "market_cap": 5121867472538.6
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom",
+          "price": 354.05,
+          "change_pct": 3.6446,
+          "market_cap": 1690103690207.92
+        },
+        {
+          "symbol": "AMD",
+          "name": "Advanced Micro Devices",
+          "price": 530.14,
+          "change_pct": 5.3098,
+          "market_cap": 869475877089.64
+        }
+      ]
+    },
+    {
+      "sector": "Communication Services",
+      "market_cap": 7541732756536.69,
+      "change_pct": 0.7201,
+      "companies": [
+        {
+          "symbol": "GOOG",
+          "name": "Alphabet Inc. (Class C)",
+          "price": 279.2,
+          "change_pct": 0.5764,
+          "market_cap": 3472317360000.0
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Alphabet Inc. (Class A)",
+          "price": 282.44,
+          "change_pct": 0.7994,
+          "market_cap": 3472317360000.0
+        },
+        {
+          "symbol": "DIS",
+          "name": "Walt Disney Company (The)",
+          "price": 122.36,
+          "change_pct": 4.6349,
+          "market_cap": 211277412228.28
+        }
+      ]
+    },
+    {
+      "sector": "Financials",
+      "market_cap": 5890945463258.28,
+      "change_pct": -1.1953,
+      "companies": [
+        {
+          "symbol": "BRK.B",
+          "name": "Berkshire Hathaway",
+          "price": 574.62,
+          "change_pct": -2.069,
+          "market_cap": 1224441843387.12
+        },
+        {
+          "symbol": "JPM",
+          "name": "JPMorgan Chase",
+          "price": 324.11,
+          "change_pct": -1.7729,
+          "market_cap": 860709611370.34
+        },
+        {
+          "symbol": "MA",
+          "name": "Mastercard",
+          "price": 643.37,
+          "change_pct": -0.3655,
+          "market_cap": 560488556610.79
+        }
+      ]
+    }
+  ]
+}

@@ -4,28 +4,34 @@
       "symbol": "A",
       "name": "Agilent Technologies",
       "sector": "Health Care",
-      "price": 178.89,
-      "change_pct": 1.9549,
-      "as_of": "2026-11-04T18:29:16Z",
-      "is_stale": false
+      "price": 177.33,
+      "change_pct": 2.9671,
+      "market_cap": 49994440311.89,
+      "as_of": "2026-11-18T21:00:00Z",
+      "is_stale": false,
+      "has_logo": true
     },
     {
       "symbol": "AAPL",
       "name": "Apple Inc.",
       "sector": "Information Technology",
-      "price": 353.02,
-      "change_pct": 6.3634,
-      "as_of": "2026-11-04T18:29:32Z",
-      "is_stale": false
+      "price": 352.45,
+      "change_pct": 0.1534,
+      "market_cap": 5121867472538.6,
+      "as_of": "2026-11-18T21:00:00Z",
+      "is_stale": false,
+      "has_logo": true
     },
     {
       "symbol": "ABBV",
       "name": "AbbVie",
       "sector": "Health Care",
-      "price": 291.17,
-      "change_pct": 1.8077,
-      "as_of": "2026-11-04T18:29:30Z",
-      "is_stale": false
+      "price": 286.01,
+      "change_pct": -2.3257,
+      "market_cap": 505555925135.43,
+      "as_of": "2026-11-18T21:00:00Z",
+      "is_stale": false,
+      "has_logo": true
     }
   ],
   "total": 503,

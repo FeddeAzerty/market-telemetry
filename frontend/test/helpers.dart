@@ -22,6 +22,9 @@ final fixtureRoutes = <String, String>{
   '/api/v1/market/summary': 'market_summary',
   '/api/v1/market/chart': 'spy_chart_1d',
   '/api/v1/market/movers': 'movers',
+  '/api/v1/market/breadth': 'breadth',
+  '/api/v1/market/heatmap': 'heatmap',
+  '/api/v1/companies/AAPL/chart?compare': 'aapl_chart_1m_compare',
   '/api/v1/companies': 'companies_page',
   '/api/v1/companies/sectors': 'sectors',
   '/api/v1/companies/AAPL': 'company_aapl',
@@ -31,13 +34,25 @@ final fixtureRoutes = <String, String>{
 };
 
 class FakeBackend {
+  FakeBackend({this.overrides = const {}});
+
+  final Map<String, Json> overrides;
   final requests = <Uri>[];
 
   Iterable<Uri> requestsTo(String path) => requests.where((u) => u.path == '/api/v1$path');
 
   http.Client get client => MockClient((request) async {
     requests.add(request.url);
-    final name = fixtureRoutes[request.url.path];
+    final compare = request.url.queryParameters['compare'] == 'true';
+    final override = overrides[request.url.path];
+    if (override != null) {
+      return http.Response(
+        jsonEncode(override),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    final name = fixtureRoutes[compare ? '${request.url.path}?compare' : request.url.path];
     if (name == null) {
       return http.Response(fixtureText('error_404'), 404);
     }
@@ -45,12 +60,16 @@ class FakeBackend {
   });
 }
 
-Future<FakeBackend> pumpApp(WidgetTester tester, {Size size = const Size(1280, 900)}) async {
+Future<FakeBackend> pumpApp(
+  WidgetTester tester, {
+  Size size = const Size(1280, 900),
+  Map<String, Json> overrides = const {},
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final backend = FakeBackend();
+  final backend = FakeBackend(overrides: overrides);
   await tester.pumpWidget(
     ProviderScope(
       retry: apiRetry,
@@ -65,3 +84,5 @@ Future<FakeBackend> pumpApp(WidgetTester tester, {Size size = const Size(1280, 9
   await tester.pumpAndSettle();
   return backend;
 }
+
+Json marketSummaryWith({required bool open}) => {...fixture('market_summary'), 'market_open': open};

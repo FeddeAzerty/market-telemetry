@@ -7,9 +7,15 @@ from app.db.session import get_db
 from app.models import Instrument, Quote
 from app.routers.deps import get_now
 from app.schemas.common import ChartRange, ErrorResponse
-from app.schemas.market import Chart, MarketSummary, Movers
+from app.schemas.market import Chart, Heatmap, MarketBreadth, MarketSummary, Movers
 from app.services.queries.charts import build_chart
-from app.services.queries.market import find_benchmark, market_summary, top_movers
+from app.services.queries.market import (
+    find_benchmark,
+    heatmap,
+    market_breadth,
+    market_summary,
+    top_movers,
+)
 
 router = APIRouter(prefix="/market", tags=["market"])
 
@@ -49,3 +55,13 @@ def get_movers(
     now: datetime = Depends(get_now),
 ) -> Movers:
     return top_movers(db, now, limit)
+
+
+@router.get("/breadth", response_model=MarketBreadth)
+def get_breadth(db: Session = Depends(get_db), now: datetime = Depends(get_now)) -> MarketBreadth:
+    return market_breadth(db, now)
+
+
+@router.get("/heatmap", response_model=Heatmap)
+def get_heatmap(db: Session = Depends(get_db), now: datetime = Depends(get_now)) -> Heatmap:
+    return heatmap(db, now)

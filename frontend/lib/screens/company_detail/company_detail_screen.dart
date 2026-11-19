@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/formatters.dart';
@@ -12,7 +13,9 @@ import '../../theme/app_theme.dart';
 import '../../widgets/async_value_view.dart';
 import '../../widgets/change_badge.dart';
 import '../../widgets/chart_card.dart';
+import '../../widgets/company_logo.dart';
 import '../../widgets/disclaimer.dart';
+import '../../widgets/range_bar.dart';
 
 class CompanyDetailScreen extends ConsumerWidget {
   const CompanyDetailScreen({super.key, required this.symbol});
@@ -48,6 +51,10 @@ class CompanyDetailScreen extends ConsumerWidget {
                     _Header(detail: d),
                     const SizedBox(height: 16),
                     ChartCard(symbol: d.symbol),
+                    if (_Insights.hasContent(d)) ...[
+                      const SizedBox(height: 16),
+                      _Insights(detail: d),
+                    ],
                     if (d.quote != null) ...[const SizedBox(height: 16), _Stats(quote: d.quote!)],
                     const Disclaimer(),
                   ],
@@ -59,6 +66,13 @@ class CompanyDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+Uri? _websiteUri(String? website) {
+  final uri = website == null ? null : Uri.tryParse(website);
+  return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty
+      ? uri
+      : null;
 }
 
 class _Header extends StatelessWidget {
@@ -78,8 +92,36 @@ class _Header extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(detail.name, key: const Key('company-name'), style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
+            Row(
+              children: [
+                CompanyLogo(symbol: detail.symbol, hasLogo: detail.hasLogo, size: 52),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        detail.name,
+                        key: const Key('company-name'),
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      if (_websiteUri(detail.website) case final Uri site)
+                        TextButton.icon(
+                          key: const Key('website-link'),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => launchUrl(site, mode: LaunchMode.externalApplication),
+                          icon: const Icon(Icons.open_in_new, size: 16),
+                          label: Text(site.host),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -89,6 +131,13 @@ class _Header extends StatelessWidget {
                   Chip(label: Text(detail.sector!), visualDensity: VisualDensity.compact),
                 if (detail.subIndustry != null)
                   Chip(label: Text(detail.subIndustry!), visualDensity: VisualDensity.compact),
+                if (detail.marketCap != null)
+                  Chip(
+                    key: const Key('market-cap'),
+                    avatar: const Icon(Icons.account_balance_outlined, size: 16),
+                    label: Text('Market cap ${formatMarketCap(detail.marketCap)}'),
+                    visualDensity: VisualDensity.compact,
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -197,6 +246,78 @@ class _Stats extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Insights extends StatelessWidget {
+  const _Insights({required this.detail});
+
+  final CompanyDetail detail;
+
+  static bool hasContent(CompanyDetail detail) =>
+      detail.performance.any((p) => p.changePct != null) ||
+      (detail.range52w != null && detail.quote != null);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final price = detail.quote?.price;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Performance', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [for (final period in detail.performance) _PeriodTile(change: period)],
+            ),
+            if (detail.range52w case final PriceRange range when price != null) ...[
+              const SizedBox(height: 20),
+              RangeBar(label: '52-week range', range: range, price: price),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PeriodTile extends StatelessWidget {
+  const _PeriodTile({required this.change});
+
+  final PeriodChange change;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      key: Key('period-${change.period}'),
+      constraints: const BoxConstraints(minWidth: 96),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            change.period,
+            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 6),
+          if (change.changePct == null)
+            const Text('—')
+          else
+            ChangeBadge(changePct: change.changePct),
+        ],
       ),
     );
   }

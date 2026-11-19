@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:market_telemetry/providers/providers.dart';
+import 'package:market_telemetry/core/formatters.dart';
+import 'package:market_telemetry/models/json.dart';
 import 'package:market_telemetry/router.dart';
 
 import 'helpers.dart';
@@ -60,8 +62,11 @@ void main() {
       expect(routerOf(tester).state.uri.path, Routes.company(key.value.substring('mover-'.length)));
     });
 
-    testWidgets('refreshes itself while the market is open', (tester) async {
-      final backend = await pumpApp(tester);
+    testWidgets('refreshes every minute while the market is open', (tester) async {
+      final backend = await pumpApp(
+        tester,
+        overrides: {'/api/v1/market/summary': marketSummaryWith(open: true)},
+      );
       final before = backend.requestsTo('/market/summary').length;
 
       await tester.pump(openMarketRefresh + const Duration(seconds: 1));
@@ -72,12 +77,80 @@ void main() {
     });
   });
 
+  group('market insights', () {
+    testWidgets('refreshes only every 10 minutes while the market is closed', (tester) async {
+      final backend = await pumpApp(
+        tester,
+        overrides: {'/api/v1/market/summary': marketSummaryWith(open: false)},
+      );
+      final before = backend.requestsTo('/market/summary').length;
+
+      await tester.pump(openMarketRefresh + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(backend.requestsTo('/market/summary').length, before);
+
+      await tester.pump(closedMarketRefresh);
+      await tester.pumpAndSettle();
+      expect(backend.requestsTo('/market/summary').length, before + 1);
+    });
+
+    testWidgets('summary shows how many stocks are up and down', (tester) async {
+      await pumpApp(tester);
+      final breadth = fixture('breadth');
+
+      expect(
+        find.text(
+          '${breadth['advancers']} up · ${breadth['decliners']} down · ${breadth['unchanged']} flat',
+        ),
+        findsOneWidget,
+      );
+      final up = tester.getSize(find.byKey(const Key('breadth-advancers')));
+      final down = tester.getSize(find.byKey(const Key('breadth-decliners')));
+      expect((up.height, down.height), (8, 8));
+      expect(
+        up.width / down.width,
+        closeTo((breadth['advancers']! as int) / (breadth['decliners']! as int), 0.05),
+      );
+    });
+
+    testWidgets('heatmap tiles open their company', (tester) async {
+      await pumpApp(tester);
+      final sectors = fixture('heatmap')['sectors']! as List<Object?>;
+      final first = ((sectors.first! as Json)['companies']! as List<Object?>).first! as Json;
+      final tile = find.byKey(Key('heat-${first['symbol']}'));
+
+      await tester.scrollUntilVisible(tile, 300);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+
+      expect(routerOf(tester).state.uri.path, Routes.company(first['symbol']! as String));
+    });
+
+    testWidgets('heatmap explains when company sizes are still loading', (tester) async {
+      await pumpApp(
+        tester,
+        overrides: {
+          '/api/v1/market/heatmap': {'as_of': null, 'sectors': <Object?>[]},
+        },
+      );
+      final message = find.textContaining('Company sizes are still loading');
+
+      await tester.scrollUntilVisible(message, 300);
+
+      expect(message, findsOneWidget);
+    });
+  });
+
   group('companies', () {
     testWidgets('wide screens show a sortable table', (tester) async {
       final backend = await pumpApp(tester);
       await goTo(tester, Routes.companies);
 
       expect(find.byKey(const Key('company-table')), findsOneWidget);
+      await tester.ensureVisible(find.text('Change'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Change'));
       await tester.pumpAndSettle();
 
@@ -146,9 +219,42 @@ void main() {
       await goTo(tester, Routes.company('AAPL'));
 
       expect(find.text('Apple Inc.'), findsOneWidget);
-      expect(find.text(r'$353.02'), findsOneWidget);
+      final price = (fixture('company_aapl')['quote']! as Json)['price']! as num;
+      expect(find.text(formatPrice(price.toDouble())), findsOneWidget);
       expect(find.text('Previous close'), findsOneWidget);
       expect(find.byKey(const Key('stale-banner')), findsNothing);
+    });
+
+    testWidgets('shows profile, performance and the 52-week range', (tester) async {
+      await pumpApp(tester);
+      await goTo(tester, Routes.company('AAPL'));
+      final detail = fixture('company_aapl');
+
+      expect(find.byKey(const Key('market-cap')), findsOneWidget);
+      expect(find.byKey(const Key('website-link')), findsOneWidget);
+      for (final period in ['1W', '1M', 'YTD', '1Y']) {
+        expect(find.byKey(Key('period-$period')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('range-marker')), findsOneWidget);
+      expect(detail['has_logo'], isTrue);
+    });
+
+    testWidgets('comparing with the S&P 500 requests the benchmark series', (tester) async {
+      final backend = await pumpApp(tester);
+      await goTo(tester, Routes.company('AAPL'));
+
+      await tester.tap(find.byKey(const Key('compare-toggle')));
+      await tester.pumpAndSettle();
+
+      expect(backend.requestsTo('/companies/AAPL/chart').last.queryParameters['compare'], 'true');
+      expect(find.byKey(const Key('compare-legend')), findsOneWidget);
+    });
+
+    testWidgets('companies without a logo show their initial instead', (tester) async {
+      await pumpApp(tester);
+      await goTo(tester, Routes.company('KVUE'));
+
+      expect(find.byKey(const Key('logo-fallback-KVUE')), findsOneWidget);
     });
 
     testWidgets('warns when the price is stale', (tester) async {

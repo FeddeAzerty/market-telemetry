@@ -74,6 +74,7 @@ class Mover {
     required this.price,
     required this.change,
     required this.changePct,
+    required this.hasLogo,
   });
 
   factory Mover.fromJson(Json json) => Mover(
@@ -83,6 +84,7 @@ class Mover {
     price: readDouble(json['price']),
     change: readDoubleOrNull(json['change']),
     changePct: readDouble(json['change_pct']),
+    hasLogo: json['has_logo']! as bool,
   );
 
   final String symbol;
@@ -91,6 +93,7 @@ class Mover {
   final double price;
   final double? change;
   final double changePct;
+  final bool hasLogo;
 }
 
 class Movers {
@@ -105,4 +108,86 @@ class Movers {
   final DateTime? asOf;
   final List<Mover> gainers;
   final List<Mover> losers;
+}
+
+class MarketBreadth {
+  const MarketBreadth({
+    required this.advancers,
+    required this.decliners,
+    required this.unchanged,
+    required this.asOf,
+  });
+
+  factory MarketBreadth.fromJson(Json json) => MarketBreadth(
+    advancers: json['advancers']! as int,
+    decliners: json['decliners']! as int,
+    unchanged: json['unchanged']! as int,
+    asOf: readTimeOrNull(json['as_of']),
+  );
+
+  final int advancers;
+  final int decliners;
+  final int unchanged;
+  final DateTime? asOf;
+
+  int get total => advancers + decliners + unchanged;
+}
+
+class HeatmapTile {
+  const HeatmapTile({
+    required this.symbol,
+    required this.name,
+    required this.price,
+    required this.changePct,
+    required this.marketCap,
+  });
+
+  factory HeatmapTile.fromJson(Json json) => HeatmapTile(
+    symbol: json['symbol']! as String,
+    name: json['name']! as String,
+    price: readDouble(json['price']),
+    changePct: readDouble(json['change_pct']),
+    marketCap: readDouble(json['market_cap']),
+  );
+
+  final String symbol;
+  final String name;
+  final double price;
+  final double changePct;
+  final double marketCap;
+}
+
+class HeatmapSector {
+  const HeatmapSector({
+    required this.sector,
+    required this.marketCap,
+    required this.changePct,
+    required this.companies,
+  });
+
+  factory HeatmapSector.fromJson(Json json) => HeatmapSector(
+    sector: json['sector']! as String,
+    marketCap: readDouble(json['market_cap']),
+    changePct: readDouble(json['change_pct']),
+    companies: readList(json['companies'], HeatmapTile.fromJson),
+  );
+
+  final String sector;
+  final double marketCap;
+  final double changePct;
+  final List<HeatmapTile> companies;
+}
+
+class Heatmap {
+  const Heatmap({required this.asOf, required this.sectors});
+
+  factory Heatmap.fromJson(Json json) => Heatmap(
+    asOf: readTimeOrNull(json['as_of']),
+    sectors: readList(json['sectors'], HeatmapSector.fromJson),
+  );
+
+  final DateTime? asOf;
+  final List<HeatmapSector> sectors;
+
+  bool get isEmpty => sectors.isEmpty;
 }

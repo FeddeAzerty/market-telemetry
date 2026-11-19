@@ -7,6 +7,19 @@ import '../core/formatters.dart';
 import '../models/chart.dart';
 import '../theme/app_theme.dart';
 
+const benchmarkLabel = 'S&P 500';
+
+List<double?> asPercentChange(List<double?> values) {
+  double? base;
+  for (final v in values) {
+    if (v != null && v != 0) {
+      base = v;
+      break;
+    }
+  }
+  return [for (final v in values) v == null || base == null ? null : (v / base - 1) * 100];
+}
+
 class PriceChartView extends StatelessWidget {
   const PriceChartView({super.key, required this.chart, this.height = 260});
 
@@ -18,6 +31,8 @@ class PriceChartView extends StatelessWidget {
     ChartRange.month => formatDay(ts),
     ChartRange.year => formatMonth(ts),
   };
+
+  String _when(DateTime ts) => chart.range.isIntraday ? formatAsOf(ts) : formatDay(ts);
 
   @override
   Widget build(BuildContext context) {
@@ -39,20 +54,37 @@ class PriceChartView extends StatelessWidget {
       );
     }
 
-    final reference = chart.baseline ?? points.first.close;
-    final color = context.marketColors.forChange(points.last.close - reference);
-    final closes = points.map((p) => p.close);
-    final low = math.min(closes.reduce(math.min), reference);
-    final high = math.max(closes.reduce(math.max), reference);
-    final padding = math.max((high - low) * 0.08, high * 0.001);
+    final compare = chart.hasBenchmark;
+    final closes = [for (final p in points) p.close];
+    final main = compare ? asPercentChange(closes).cast<double>() : closes;
+    final bench = compare ? asPercentChange(chart.benchmark!) : null;
+    final reference = compare ? 0.0 : (chart.baseline ?? closes.first);
+    final color = context.marketColors.forChange(main.last - reference);
+
+    final values = [...main, ...?bench?.whereType<double>(), reference];
+    final low = values.reduce(math.min);
+    final high = values.reduce(math.max);
+    final padding = math.max((high - low) * 0.08, compare ? 0.1 : high * 0.001);
     final labelEvery = math.max(1, (points.length / 4).ceil());
+    final benchValues = bench?.whereType<double>() ?? const <double>[];
+    final benchLast = benchValues.isEmpty ? null : benchValues.last;
+    final onTooltip = theme.colorScheme.onInverseSurface;
+
+    String axisLabel(double value) =>
+        compare ? formatSignedPercent(value) : formatCompactPrice(value);
+
+    String valueLabel(LineBarSpot spot) => compare
+        ? '${spot.barIndex == 0 ? chart.symbol : benchmarkLabel} ${formatSignedPercent(spot.y)}'
+        : formatPrice(spot.y);
 
     return SizedBox(
       height: height,
       child: Semantics(
-        label:
-            '${chart.symbol} ${chart.range.code} price chart, from '
-            '${formatPrice(points.first.close)} to ${formatPrice(points.last.close)}',
+        label: compare
+            ? '${chart.symbol} versus $benchmarkLabel over ${chart.range.code}: '
+                  '${formatSignedPercent(main.last)} against ${formatSignedPercent(benchLast)}'
+            : '${chart.symbol} ${chart.range.code} price chart, from '
+                  '${formatPrice(closes.first)} to ${formatPrice(closes.last)}',
         child: LineChart(
           duration: Duration.zero,
           LineChartData(
@@ -70,9 +102,9 @@ class PriceChartView extends StatelessWidget {
             borderData: FlBorderData(show: false),
             extraLinesData: ExtraLinesData(
               horizontalLines: [
-                if (chart.baseline != null)
+                if (compare || chart.baseline != null)
                   HorizontalLine(
-                    y: chart.baseline!,
+                    y: reference,
                     color: theme.colorScheme.outline,
                     strokeWidth: 1,
                     dashArray: const [4, 4],
@@ -91,7 +123,7 @@ class PriceChartView extends StatelessWidget {
                       : SideTitleWidget(
                           meta: meta,
                           child: Text(
-                            formatCompactPrice(value),
+                            axisLabel(value),
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontFeatures: tabularFigures,
                             ),
@@ -123,23 +155,21 @@ class PriceChartView extends StatelessWidget {
                 getTooltipColor: (_) => theme.colorScheme.inverseSurface,
                 fitInsideHorizontally: true,
                 fitInsideVertically: true,
+                maxContentWidth: 180,
                 getTooltipItems: (spots) => [
                   for (final spot in spots)
                     LineTooltipItem(
-                      '${formatPrice(spot.y)}\n',
+                      valueLabel(spot),
                       theme.textTheme.labelLarge!.copyWith(
-                        color: theme.colorScheme.onInverseSurface,
+                        color: onTooltip,
                         fontFeatures: tabularFigures,
                       ),
                       children: [
-                        TextSpan(
-                          text: chart.range.isIntraday
-                              ? formatAsOf(points[spot.x.round()].ts)
-                              : formatDay(points[spot.x.round()].ts),
-                          style: theme.textTheme.labelSmall!.copyWith(
-                            color: theme.colorScheme.onInverseSurface,
+                        if (spot == spots.last)
+                          TextSpan(
+                            text: '\n${_when(points[spot.x.round()].ts)}',
+                            style: theme.textTheme.labelSmall!.copyWith(color: onTooltip),
                           ),
-                        ),
                       ],
                     ),
                 ],
@@ -147,15 +177,13 @@ class PriceChartView extends StatelessWidget {
             ),
             lineBarsData: [
               LineChartBarData(
-                spots: [
-                  for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), points[i].close),
-                ],
+                spots: [for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), main[i])],
                 color: color,
                 barWidth: 2,
                 isStrokeCapRound: true,
                 dotData: const FlDotData(show: false),
                 belowBarData: BarAreaData(
-                  show: true,
+                  show: !compare,
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -163,6 +191,17 @@ class PriceChartView extends StatelessWidget {
                   ),
                 ),
               ),
+              if (bench != null)
+                LineChartBarData(
+                  spots: [
+                    for (var i = 0; i < bench.length; i++)
+                      bench[i] == null ? FlSpot.nullSpot : FlSpot(i.toDouble(), bench[i]!),
+                  ],
+                  color: theme.colorScheme.outline,
+                  barWidth: 1.5,
+                  dashArray: const [5, 4],
+                  dotData: const FlDotData(show: false),
+                ),
             ],
           ),
         ),

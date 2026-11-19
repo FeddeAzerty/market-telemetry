@@ -6,6 +6,7 @@ import '../../models/market.dart';
 import '../../providers/providers.dart';
 import '../../router.dart';
 import '../../widgets/async_value_view.dart';
+import '../../widgets/company_logo.dart';
 import '../../widgets/quote_row.dart';
 
 class MoversCard extends ConsumerWidget {
@@ -99,6 +100,7 @@ class _MoverTile extends StatelessWidget {
     subtitle: mover.name,
     price: mover.price,
     changePct: mover.changePct,
+    leading: CompanyLogo(symbol: mover.symbol, hasLogo: mover.hasLogo),
     onTap: () => context.go(Routes.company(mover.symbol)),
   );
 }

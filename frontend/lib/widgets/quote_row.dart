@@ -13,6 +13,7 @@ class QuoteRow extends StatelessWidget {
     required this.changePct,
     required this.onTap,
     this.trailingSymbol,
+    this.leading,
   });
 
   final String symbol;
@@ -21,6 +22,7 @@ class QuoteRow extends StatelessWidget {
   final double? changePct;
   final VoidCallback onTap;
   final Widget? trailingSymbol;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class QuoteRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

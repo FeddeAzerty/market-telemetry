@@ -6,7 +6,7 @@ from app.core.config import Settings, get_settings
 from app.services.http.client import ProviderHttpClient
 from app.services.http.rate_limiter import RateLimiter
 from app.services.providers import finnhub, twelvedata
-from app.services.providers.base import HistoryProvider, QuoteProvider
+from app.services.providers.base import HistoryProvider, ProfileProvider, QuoteProvider
 
 
 class ProviderConfigError(RuntimeError):
@@ -41,6 +41,7 @@ SPECS = {
 
 QUOTE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider}
 HISTORY_PROVIDERS = {"twelvedata": twelvedata.TwelveDataProvider}
+PROFILE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider}
 
 
 def build_http_client(name: str, settings: Settings) -> ProviderHttpClient:
@@ -58,29 +59,46 @@ def build_http_client(name: str, settings: Settings) -> ProviderHttpClient:
     )
 
 
-def make_quote_provider(settings: Settings) -> QuoteProvider:
-    name = settings.quote_provider.lower()
-    if name not in QUOTE_PROVIDERS:
-        raise ProviderConfigError(
-            f"QUOTE_PROVIDER={name!r} is not supported; choose from {sorted(QUOTE_PROVIDERS)}"
-        )
-    return QUOTE_PROVIDERS[name](build_http_client(name, settings))
+def _choose(setting: str, value: str, options: dict[str, type]) -> str:
+    name = value.lower()
+    if name not in options:
+        raise ProviderConfigError(f"{setting}={name!r} is not supported; choose from {sorted(options)}")
+    return name
 
 
-def make_history_provider(settings: Settings) -> HistoryProvider:
-    name = settings.history_provider.lower()
-    if name not in HISTORY_PROVIDERS:
-        raise ProviderConfigError(
-            f"HISTORY_PROVIDER={name!r} is not supported; choose from {sorted(HISTORY_PROVIDERS)}"
-        )
-    return HISTORY_PROVIDERS[name](build_http_client(name, settings))
+def make_quote_provider(settings: Settings, http: ProviderHttpClient | None = None) -> QuoteProvider:
+    name = _choose("QUOTE_PROVIDER", settings.quote_provider, QUOTE_PROVIDERS)
+    return QUOTE_PROVIDERS[name](http or build_http_client(name, settings))
+
+
+def make_history_provider(settings: Settings, http: ProviderHttpClient | None = None) -> HistoryProvider:
+    name = _choose("HISTORY_PROVIDER", settings.history_provider, HISTORY_PROVIDERS)
+    return HISTORY_PROVIDERS[name](http or build_http_client(name, settings))
+
+
+def make_profile_provider(settings: Settings, http: ProviderHttpClient | None = None) -> ProfileProvider:
+    name = _choose("PROFILE_PROVIDER", settings.profile_provider, PROFILE_PROVIDERS)
+    return PROFILE_PROVIDERS[name](http or build_http_client(name, settings))
+
+
+@lru_cache
+def shared_http_client(name: str) -> ProviderHttpClient:
+    return build_http_client(name, get_settings())
 
 
 @lru_cache
 def get_quote_provider() -> QuoteProvider:
-    return make_quote_provider(get_settings())
+    settings = get_settings()
+    return make_quote_provider(settings, shared_http_client(settings.quote_provider.lower()))
 
 
 @lru_cache
 def get_history_provider() -> HistoryProvider:
-    return make_history_provider(get_settings())
+    settings = get_settings()
+    return make_history_provider(settings, shared_http_client(settings.history_provider.lower()))
+
+
+@lru_cache
+def get_profile_provider() -> ProfileProvider:
+    settings = get_settings()
+    return make_profile_provider(settings, shared_http_client(settings.profile_provider.lower()))

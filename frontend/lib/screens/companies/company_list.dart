@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/company.dart';
 import '../../router.dart';
+import '../../widgets/company_logo.dart';
 import '../../widgets/quote_row.dart';
 import 'stale_marker.dart';
 
@@ -25,6 +26,7 @@ class CompanyList extends StatelessWidget {
           subtitle: [row.name, ?row.sector].join(' · '),
           price: row.price,
           changePct: row.changePct,
+          leading: CompanyLogo(symbol: row.symbol, hasLogo: row.hasLogo),
           trailingSymbol: row.isStale ? StaleMarker(asOf: row.asOf) : null,
           onTap: () => context.go(Routes.company(row.symbol)),
         );

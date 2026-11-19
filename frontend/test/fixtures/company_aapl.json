@@ -3,15 +3,40 @@
   "name": "Apple Inc.",
   "sector": "Information Technology",
   "sub_industry": "Technology Hardware, Storage & Peripherals",
+  "market_cap": 5121867472538.6,
+  "website": "https://www.apple.com/",
+  "has_logo": true,
   "quote": {
-    "price": 353.02,
-    "change": 21.12,
-    "change_pct": 6.3634,
-    "open": 336.4425,
-    "high": 354.5,
-    "low": 336.4425,
-    "prev_close": 331.9,
-    "as_of": "2026-11-04T18:29:32Z",
+    "price": 352.45,
+    "change": 0.54,
+    "change_pct": 0.1534,
+    "open": 351.94,
+    "high": 356.42,
+    "low": 351.4706,
+    "prev_close": 351.91,
+    "as_of": "2026-11-18T21:00:00Z",
     "is_stale": false
-  }
+  },
+  "range_52w": {
+    "low": 243.42,
+    "high": 360.83
+  },
+  "performance": [
+    {
+      "period": "1W",
+      "change_pct": -0.8942
+    },
+    {
+      "period": "1M",
+      "change_pct": 2.7731
+    },
+    {
+      "period": "YTD",
+      "change_pct": 29.6439
+    },
+    {
+      "period": "1Y",
+      "change_pct": 31.7866
+    }
+  ]
 }

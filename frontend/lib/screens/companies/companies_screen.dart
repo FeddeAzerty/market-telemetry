@@ -167,6 +167,7 @@ class _SortMenu extends StatelessWidget {
     CompanySort.sector: 'Sector',
     CompanySort.price: 'Price',
     CompanySort.changePct: 'Daily change',
+    CompanySort.marketCap: 'Market cap',
   };
 
   @override

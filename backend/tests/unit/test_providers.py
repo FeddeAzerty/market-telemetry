@@ -169,3 +169,52 @@ def test_registry_sends_auth_headers() -> None:
     assert fh_route.calls.last.request.headers["X-Finnhub-Token"] == "fk"
     assert td_route.calls.last.request.headers["Authorization"] == "apikey tk"
     assert "fk" not in str(fh_route.calls.last.request.url)
+
+
+@respx.mock
+def test_finnhub_profile_market_cap_is_converted_to_dollars(fh: FinnhubProvider) -> None:
+    payload = load_fixture("finnhub_profile_aapl.json")
+    respx.get(f"{finnhub.BASE_URL}/stock/profile2", params={"symbol": "AAPL"}).respond(200, json=payload)
+
+    profile = fh.get_profile("AAPL")
+
+    millions = Decimal(str(payload["marketCapitalization"]))
+    assert profile.market_cap == (millions * 1_000_000).quantize(Decimal("0.01"))
+    assert profile.market_cap > Decimal("1e12")
+    assert (profile.website, profile.industry, profile.logo_url) == (
+        payload["weburl"],
+        payload["finnhubIndustry"],
+        payload["logo"],
+    )
+
+
+@respx.mock
+def test_finnhub_unknown_profile_comes_back_empty(fh: FinnhubProvider) -> None:
+    respx.get(f"{finnhub.BASE_URL}/stock/profile2").respond(
+        200, json=load_fixture("finnhub_profile_unknown.json")
+    )
+
+    with pytest.raises(SymbolNotFound):
+        fh.get_profile("ZZZZZ")
+
+
+def test_quotes_and_profiles_share_one_rate_limiter(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services.providers import registry
+
+    cached = (
+        registry.shared_http_client,
+        registry.get_quote_provider,
+        registry.get_profile_provider,
+        registry.get_history_provider,
+    )
+    monkeypatch.setattr(
+        registry, "get_settings", lambda: Settings(finnhub_api_key="fk", twelvedata_api_key="tk")
+    )
+    for function in cached:
+        function.cache_clear()
+    try:
+        assert registry.get_quote_provider().http is registry.get_profile_provider().http
+        assert registry.get_history_provider().http is not registry.get_quote_provider().http
+    finally:
+        for function in cached:
+            function.cache_clear()

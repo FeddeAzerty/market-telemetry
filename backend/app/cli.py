@@ -7,15 +7,21 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.market_hours import latest_trading_day
 from app.db.session import SessionLocal
+from app.services.http.images import ImageFetcher
 from app.services.ingestion.history import (
     backfill_daily,
     record_daily_bars,
     refresh_benchmark_intraday,
 )
+from app.services.ingestion.profiles import refresh_profiles
 from app.services.ingestion.quotes import refresh_quotes
 from app.services.ingestion.seed import read_constituents, seed_instruments
 from app.services.jobs import MarketJobs
-from app.services.providers.registry import get_history_provider, get_quote_provider
+from app.services.providers.registry import (
+    get_history_provider,
+    get_profile_provider,
+    get_quote_provider,
+)
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +70,14 @@ def cmd_backfill(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_profiles(args: argparse.Namespace) -> None:
+    images = ImageFetcher()
+    try:
+        refresh_profiles(SessionLocal, get_profile_provider(), images, symbols=symbol_list(args.symbols))
+    finally:
+        images.close()
+
+
 def cmd_intraday(_: argparse.Namespace) -> None:
     refresh_benchmark_intraday(SessionLocal, get_history_provider())
 
@@ -91,6 +105,10 @@ def main() -> None:
     backfill.add_argument("--max-calls", type=int, help="Cap on API calls (defaults to today's budget)")
     backfill.add_argument("--symbols", help="Comma-separated tickers (defaults to all that need it)")
     backfill.set_defaults(func=cmd_backfill)
+
+    profiles = sub.add_parser("profiles", help="Fetch company profiles and logos older than a week")
+    profiles.add_argument("--symbols", help="Comma-separated tickers (defaults to all that need it)")
+    profiles.set_defaults(func=cmd_profiles)
 
     intraday = sub.add_parser("intraday", help="Fetch SPY 5-minute bars")
     intraday.set_defaults(func=cmd_intraday)

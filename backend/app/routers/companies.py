@@ -1,23 +1,31 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import Instrument, Quote
 from app.routers.deps import get_now, parse_symbol
 from app.schemas.common import ChartRange, ErrorResponse
 from app.schemas.company import CompanyDetail, CompanyPage, SortField, SortOrder
 from app.schemas.market import Chart
 from app.services.queries.charts import build_chart
-from app.services.queries.companies import company_detail, find_company, list_companies, list_sectors
+from app.services.queries.companies import (
+    CompanyRecord,
+    company_detail,
+    find_company,
+    find_logo,
+    list_companies,
+    list_sectors,
+)
+from app.services.queries.market import find_benchmark
 
 router = APIRouter(prefix="/companies", tags=["companies"])
 
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "Unknown or non-member symbol"}}
+LOGO_CACHE = "public, max-age=86400"
 
 
-def company(symbol: str, db: Session = Depends(get_db)) -> tuple[Instrument, Quote | None]:
+def company(symbol: str, db: Session = Depends(get_db)) -> CompanyRecord:
     found = find_company(db, parse_symbol(symbol))
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown symbol: {symbol}")
@@ -45,17 +53,40 @@ def get_sectors(db: Session = Depends(get_db)) -> list[str]:
 
 @router.get("/{symbol}", response_model=CompanyDetail, responses=NOT_FOUND)
 def get_company(
-    found: tuple[Instrument, Quote | None] = Depends(company),
+    found: CompanyRecord = Depends(company),
+    db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> CompanyDetail:
-    return company_detail(*found, now)
+    return company_detail(db, found, now)
+
+
+@router.get(
+    "/{symbol}/logo",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}, 304: {"description": "Logo unchanged"}, **NOT_FOUND},
+)
+def get_company_logo(
+    symbol: str,
+    if_none_match: str | None = Header(None),
+    db: Session = Depends(get_db),
+) -> Response:
+    found = find_logo(db, parse_symbol(symbol))
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No logo for {symbol}")
+    logo, etag = found
+    headers = {"ETag": f'"{etag}"', "Cache-Control": LOGO_CACHE}
+    if if_none_match == headers["ETag"]:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=logo, media_type="image/png", headers=headers)
 
 
 @router.get("/{symbol}/chart", response_model=Chart, responses=NOT_FOUND)
 def get_company_chart(
     range_: ChartRange = Query("1D", alias="range", description="1D intraday, 1M or 1Y daily"),
-    found: tuple[Instrument, Quote | None] = Depends(company),
+    compare: bool = Query(False, description="Include S&P 500 proxy closes aligned to each point"),
+    found: CompanyRecord = Depends(company),
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> Chart:
-    return build_chart(db, *found, range_, now)
+    benchmark = find_benchmark(db) if compare else None
+    return build_chart(db, found.instrument, found.quote, range_, now, benchmark=benchmark)

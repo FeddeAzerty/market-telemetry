@@ -3,6 +3,9 @@
   "name": "Kenvue",
   "sector": "Consumer Staples",
   "sub_industry": "Personal Care Products",
+  "market_cap": 37090136409.0,
+  "website": "https://www.kenvue.com",
+  "has_logo": true,
   "quote": {
     "price": 19.31,
     "change": -0.25,
@@ -13,5 +16,27 @@
     "prev_close": 19.56,
     "as_of": "2026-10-30T00:00:00Z",
     "is_stale": true
-  }
+  },
+  "range_52w": {
+    "low": 16.07,
+    "high": 20.13
+  },
+  "performance": [
+    {
+      "period": "1W",
+      "change_pct": 0.0
+    },
+    {
+      "period": "1M",
+      "change_pct": 2.3317
+    },
+    {
+      "period": "YTD",
+      "change_pct": 11.942
+    },
+    {
+      "period": "1Y",
+      "change_pct": 18.9772
+    }
+  ]
 }

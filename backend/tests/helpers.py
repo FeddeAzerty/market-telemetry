@@ -80,3 +80,43 @@ def quote(symbol: str, price: str = "100", as_of: datetime = AS_OF) -> QuoteData
 def bar(day: date, close: str = "50", volume: int | None = 1000) -> BarData:
     c = Decimal(close)
     return BarData(ts=daily_ts(day), open=c, high=c, low=c, close=c, volume=volume)
+
+
+class FakeProfileProvider:
+    name = "fake"
+
+    def __init__(self, responses: dict[str, Any] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[str] = []
+
+    def get_profile(self, symbol: str) -> Any:
+        self.calls.append(symbol)
+        result = self.responses[symbol]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class FakeImages:
+    def __init__(self, responses: dict[str, Any] | None = None) -> None:
+        self.responses = responses or {}
+        self.calls: list[str] = []
+
+    def fetch(self, url: str) -> bytes:
+        self.calls.append(url)
+        result = self.responses[url]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def png_bytes(
+    size: tuple[int, int] = (512, 512), color: tuple[int, int, int, int] = (30, 58, 138, 255)
+) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGBA", size, color).save(out, format="PNG")
+    return out.getvalue()

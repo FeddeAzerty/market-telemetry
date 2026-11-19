@@ -57,7 +57,12 @@ void main() {
       'name': 'Newly Listed',
       'sector': null,
       'sub_industry': null,
+      'market_cap': null,
+      'website': null,
+      'has_logo': false,
       'quote': null,
+      'range_52w': null,
+      'performance': <Object?>[],
     });
     final row = CompanyRow.fromJson({
       'symbol': 'NEW',
@@ -65,8 +70,10 @@ void main() {
       'sector': null,
       'price': null,
       'change_pct': null,
+      'market_cap': null,
       'as_of': null,
       'is_stale': true,
+      'has_logo': false,
     });
 
     expect(detail.quote, isNull);

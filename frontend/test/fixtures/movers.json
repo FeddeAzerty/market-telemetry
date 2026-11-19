@@ -1,39 +1,43 @@
 {
-  "as_of": "2026-11-04T18:15:38Z",
+  "as_of": "2026-11-18T21:00:00Z",
   "gainers": [
     {
-      "symbol": "XYZ",
-      "name": "Block, Inc.",
-      "sector": "Financials",
-      "price": 87.99,
-      "change": 11.99,
-      "change_pct": 15.7763
+      "symbol": "PANW",
+      "name": "Palo Alto Networks",
+      "sector": "Information Technology",
+      "price": 339.92,
+      "change": 30.63,
+      "change_pct": 9.9033,
+      "has_logo": false
     },
     {
-      "symbol": "SWK",
-      "name": "Stanley Black & Decker",
+      "symbol": "GNRC",
+      "name": "Generac",
       "sector": "Industrials",
-      "price": 121.12,
-      "change": 16.5,
-      "change_pct": 15.7714
+      "price": 205.45,
+      "change": 18.45,
+      "change_pct": 9.8663,
+      "has_logo": true
     }
   ],
   "losers": [
     {
-      "symbol": "FIS",
-      "name": "Fidelity National Information Services",
-      "sector": "Financials",
-      "price": 29.63,
-      "change": -9.36,
-      "change_pct": -24.0062
+      "symbol": "HUM",
+      "name": "Humana",
+      "sector": "Health Care",
+      "price": 385.78,
+      "change": -57.56,
+      "change_pct": -12.9833,
+      "has_logo": true
     },
     {
-      "symbol": "TRMB",
-      "name": "Trimble Inc.",
-      "sector": "Information Technology",
-      "price": 54.51,
-      "change": -11.1,
-      "change_pct": -16.9182
+      "symbol": "UNH",
+      "name": "UnitedHealth Group",
+      "sector": "Health Care",
+      "price": 349.91,
+      "change": -39.77,
+      "change_pct": -10.2058,
+      "has_logo": false
     }
   ]
 }

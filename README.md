@@ -18,9 +18,9 @@ A Python backend collects market data from free providers on a schedule, respect
 
 ## Features
 
-- **Dashboard:** the S&P 500's latest value and daily change, a 1D / 1M / 1Y chart, and the day's top gainers and losers. It refreshes every 60 seconds while the market is open.
-- **Companies:** all S&P 500 constituents with search by ticker or name, sector filters, sorting and paging. Desktop gets a sortable table and phones get a card list.
-- **Company detail:** price, daily change, open / high / low / previous close, and a price chart.
+- **Dashboard:** the S&P 500's latest value and daily change, market breadth (how many stocks are up and down), a 1D / 1M / 1Y chart, the day's top gainers and losers, and a sector heatmap of every company sized by market cap. It refreshes every 60 seconds while the market is open.
+- **Companies:** all S&P 500 constituents with logos, search by ticker or name, sector filters, sorting (including by market cap) and paging. Desktop gets a sortable table and phones get a card list.
+- **Company detail:** price, daily change, market cap and website, 1W / 1M / YTD / 1Y performance, a 52-week range bar, open / high / low / previous close, and a price chart that can be compared against the S&P 500.
 - **Honest data:** the S&P 500 is shown through the SPY ETF and labeled as such. Every price carries an "as of" time, and quotes that aren't from the latest trading session are flagged and left out of top movers.
 - **Responsive and accessible:** a navigation rail on wide screens, a bottom bar on phones, light and dark themes, and layouts tested at 2× text size.
 
@@ -57,6 +57,7 @@ User requests never reach a market data provider. They read from PostgreSQL, whi
 | SPY intraday | Every 5 minutes while the market is open | 5-minute bars for the dashboard chart |
 | Close of day | Just after the close, including 1pm early closes | Final sweep, saves each company's daily bar, prunes old intraday data |
 | History fill | At startup and 18:00 | Fills or repairs one year of daily history within the daily API budget |
+| Company profiles | At startup and Saturdays 06:00 | Market cap, website and logo for each company, refreshed weekly |
 | Catch-up | At startup | Refreshes any price that isn't from the latest trading session, plus SPY's latest 5-minute bars, so the backend recovers after downtime |
 
 The jobs know the NYSE calendar, including holidays and early closes. Every run is logged in the database, so the API can report freshness and a restart never loses progress.
@@ -175,20 +176,23 @@ All endpoints are under `/api/v1` and documented at `/docs`.
 | GET | `/market/summary` | S&P 500 proxy (SPY) quote, market open/closed, last refresh |
 | GET | `/market/chart?range=1D\|1M\|1Y` | SPY price series |
 | GET | `/market/movers?limit=5` | Top gainers and losers |
+| GET | `/market/breadth` | How many stocks are up, down and unchanged today |
+| GET | `/market/heatmap` | Companies grouped by sector with market cap and daily change |
 | GET | `/companies?search=&sector=&sort=&order=&page=&page_size=` | Paged, filterable, sortable company list |
 | GET | `/companies/sectors` | Sector names |
-| GET | `/companies/{symbol}` | Company details and latest quote |
-| GET | `/companies/{symbol}/chart?range=1D\|1M\|1Y` | Company price series |
+| GET | `/companies/{symbol}` | Company details, latest quote, performance and 52-week range |
+| GET | `/companies/{symbol}/chart?range=1D\|1M\|1Y&compare=true` | Company price series, optionally with aligned S&P 500 closes |
+| GET | `/companies/{symbol}/logo` | Company logo (PNG, cached with ETag) |
 
 ## Testing
 
 ```bash
 cd backend
-pytest                  # 138 tests, against a real PostgreSQL test database
+pytest                  # 176 tests, against a real PostgreSQL test database
 ruff check . && ruff format --check .
 
 cd frontend
-flutter test            # 42 tests
+flutter test            # 64 tests
 flutter analyze
 ```
 
@@ -203,6 +207,7 @@ python -m app.cli quotes [--symbols AAPL,MSFT] [--missing-only]
 python -m app.cli backfill [--max-calls 50] [--symbols AAPL]
 python -m app.cli intraday                   # SPY 5-minute bars
 python -m app.cli daily-bars [--date 2026-11-04]
+python -m app.cli profiles [--symbols AAPL]   # market cap, website and logo
 ```
 
 ## Engineering highlights
@@ -210,6 +215,8 @@ python -m app.cli daily-bars [--date 2026-11-04]
 - **Rate limits respected:** a shared, thread-safe limiter per provider runs just under each free tier's limit. Temporary failures retry with exponential backoff and jitter, and a 429 pauses every job using that provider for a full rate-limit window. Twelve Data's daily budget is counted from the database, so restarts can't overspend it.
 - **Provider-agnostic:** quotes and history are separate interfaces, chosen in `.env`. Adding another provider means one adapter file.
 - **Exact prices:** stored as `NUMERIC`, never floats.
+- **Light logos:** logos are fetched once, shrunk to 128 px (about 5 KB each, down from about 50 KB) and served by the API with `ETag` caching, so the app never calls the data provider directly.
+- **Hand-written heatmap layout:** a squarified treemap algorithm, unit-tested for exact areas, no overlaps and near-square tiles.
 - **Time zones handled explicitly:** market hours and job schedules run on New York time. Daily bars are keyed by trading date, and intraday data is stored in UTC.
 - **Restart-safe jobs:** runs save their progress as they go, stop cleanly between tickers, and are marked interrupted if the process dies.
 
@@ -223,7 +230,7 @@ python -m app.cli daily-bars [--date 2026-11-04]
 
 ## Data sources
 
-- Market data: [Finnhub](https://finnhub.io) and [Twelve Data](https://twelvedata.com).
+- Market data, company profiles and logos: [Finnhub](https://finnhub.io) and [Twelve Data](https://twelvedata.com). Company logos are trademarks of their respective owners.
 - S&P 500 constituents: [datasets/s-and-p-500-companies](https://github.com/datasets/s-and-p-500-companies) (Open Data Commons Public Domain Dedication and License).
 
 ## Disclaimer

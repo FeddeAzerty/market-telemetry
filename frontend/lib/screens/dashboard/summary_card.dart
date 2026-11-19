@@ -6,6 +6,7 @@ import '../../models/market.dart';
 import '../../providers/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/async_value_view.dart';
+import '../../widgets/breadth_bar.dart';
 import '../../widgets/change_badge.dart';
 
 class SummaryCard extends ConsumerWidget {
@@ -22,7 +23,16 @@ class SummaryCard extends ConsumerWidget {
           keepPreviousOnReload: true,
           onRetry: () => ref.invalidate(marketSummaryProvider),
           loading: const SizedBox(height: 120, child: Center(child: CircularProgressIndicator())),
-          data: (s) => _SummaryContent(summary: s),
+          data: (s) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SummaryContent(summary: s),
+              if (ref.watch(breadthProvider).value case final MarketBreadth b when b.total > 0) ...[
+                const SizedBox(height: 16),
+                BreadthBar(breadth: b),
+              ],
+            ],
+          ),
         ),
       ),
     );

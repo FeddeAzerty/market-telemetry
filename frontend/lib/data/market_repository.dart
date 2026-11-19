@@ -15,12 +15,21 @@ class MarketRepository {
   Future<Movers> movers({int limit = 5}) async =>
       Movers.fromJson(await _api.getJson('/market/movers', {'limit': limit}) as Json);
 
-  Future<PriceChart> chart(ChartRange range, {String? symbol}) async {
+  Future<PriceChart> chart(ChartRange range, {String? symbol, bool compare = false}) async {
     final path = symbol == null
         ? '/market/chart'
         : '/companies/${Uri.encodeComponent(symbol)}/chart';
-    return PriceChart.fromJson(await _api.getJson(path, {'range': range.code}) as Json);
+    final query = {'range': range.code, if (compare) 'compare': 'true'};
+    return PriceChart.fromJson(await _api.getJson(path, query) as Json);
   }
+
+  Future<MarketBreadth> breadth() async =>
+      MarketBreadth.fromJson(await _api.getJson('/market/breadth') as Json);
+
+  Future<Heatmap> heatmap() async =>
+      Heatmap.fromJson(await _api.getJson('/market/heatmap') as Json);
+
+  Uri logoUri(String symbol) => _api.uriFor('/companies/${Uri.encodeComponent(symbol)}/logo');
 
   Future<CompanyPage> companies(CompaniesQuery query) async =>
       CompanyPage.fromJson(await _api.getJson('/companies', query.toQueryParameters()) as Json);

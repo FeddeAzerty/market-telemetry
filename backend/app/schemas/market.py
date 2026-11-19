@@ -42,6 +42,11 @@ class Chart(ApiModel):
     )
     change: Number | None
     change_pct: Number | None
+    benchmark_symbol: str | None = None
+    benchmark: list[Number | None] | None = Field(
+        default=None,
+        description="Benchmark closes aligned to each point, when compare=true",
+    )
 
 
 class Mover(ApiModel):
@@ -51,9 +56,37 @@ class Mover(ApiModel):
     price: Number
     change: Number | None
     change_pct: Number
+    has_logo: bool
 
 
 class Movers(ApiModel):
     as_of: datetime | None
     gainers: list[Mover]
     losers: list[Mover]
+
+
+class MarketBreadth(ApiModel):
+    advancers: int
+    decliners: int
+    unchanged: int
+    as_of: datetime | None
+
+
+class HeatmapTile(ApiModel):
+    symbol: str
+    name: str
+    price: Number
+    change_pct: Number
+    market_cap: Number
+
+
+class HeatmapSector(ApiModel):
+    sector: str
+    market_cap: Number
+    change_pct: Number = Field(description="Market-cap-weighted average change")
+    companies: list[HeatmapTile]
+
+
+class Heatmap(ApiModel):
+    as_of: datetime | None
+    sectors: list[HeatmapSector]

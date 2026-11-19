@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/providers.dart';
 import '../../widgets/chart_card.dart';
 import '../../widgets/disclaimer.dart';
+import '../../widgets/heatmap.dart';
 import 'movers_card.dart';
 import 'summary_card.dart';
 
@@ -16,6 +17,8 @@ class DashboardScreen extends ConsumerWidget {
     ref
       ..invalidate(marketSummaryProvider)
       ..invalidate(moversProvider)
+      ..invalidate(breadthProvider)
+      ..invalidate(heatmapProvider)
       ..invalidate(chartProvider);
     await ref.read(marketSummaryProvider.future);
   }
@@ -65,7 +68,9 @@ class DashboardScreen extends ConsumerWidget {
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1400),
-                    child: content,
+                    child: Column(
+                      children: [content, const SizedBox(height: 16), const HeatmapCard()],
+                    ),
                   ),
                 ),
                 const Disclaimer(),

@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from bisect import bisect_right
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -62,18 +63,53 @@ def _daily(
     return points, baseline, "1day"
 
 
-def build_chart(
+def _trading_date(ts: datetime) -> date:
+    utc = ts.astimezone(UTC)
+    return utc.date() if utc.time() == time.min else to_exchange_time(ts).date()
+
+
+def align_benchmark(
+    points: list[ChartPoint], benchmark: list[ChartPoint], intraday: bool
+) -> list[Decimal | None]:
+    def key(point: ChartPoint) -> datetime | date:
+        return point.ts if intraday else _trading_date(point.ts)
+
+    keys = [key(point) for point in benchmark]
+    aligned = []
+    for point in points:
+        index = bisect_right(keys, key(point)) - 1
+        aligned.append(benchmark[index].close if index >= 0 else None)
+    return aligned
+
+
+def _points(
     session: Session, instrument: Instrument, quote: Quote | None, range_: ChartRange, now: datetime
-) -> Chart:
+) -> tuple[list[ChartPoint], Decimal | None, str]:
     if range_ == "1D":
-        points, baseline, interval = _intraday(session, instrument, quote, now)
-    else:
-        points, baseline, interval = _daily(session, instrument, quote, now, RANGE_LOOKBACK[range_])
+        return _intraday(session, instrument, quote, now)
+    return _daily(session, instrument, quote, now, RANGE_LOOKBACK[range_])
+
+
+def build_chart(
+    session: Session,
+    instrument: Instrument,
+    quote: Quote | None,
+    range_: ChartRange,
+    now: datetime,
+    benchmark: tuple[Instrument, Quote | None] | None = None,
+) -> Chart:
+    points, baseline, interval = _points(session, instrument, quote, range_, now)
 
     change = change_pct = None
     if points and baseline:
         change = points[-1].close - baseline
         change_pct = (change / baseline * 100).quantize(PCT_PLACES)
+
+    aligned = None
+    if benchmark is not None:
+        benchmark_points, _, _ = _points(session, *benchmark, range_, now)
+        aligned = align_benchmark(points, benchmark_points, intraday=range_ == "1D")
+
     return Chart(
         symbol=instrument.symbol,
         range=range_,
@@ -82,4 +118,6 @@ def build_chart(
         baseline=baseline,
         change=change,
         change_pct=change_pct,
+        benchmark_symbol=benchmark[0].symbol if benchmark else None,
+        benchmark=aligned,
     )

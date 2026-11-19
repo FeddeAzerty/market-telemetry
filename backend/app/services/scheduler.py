@@ -7,9 +7,14 @@ from apscheduler.triggers.cron import CronTrigger
 from app.core.config import Settings
 from app.core.market_hours import EXCHANGE_TZ, calendar_covers
 from app.db.session import SessionLocal
+from app.services.http.images import ImageFetcher
 from app.services.ingestion.runs import close_interrupted_runs
 from app.services.jobs import MarketJobs
-from app.services.providers.registry import get_history_provider, get_quote_provider
+from app.services.providers.registry import (
+    get_history_provider,
+    get_profile_provider,
+    get_quote_provider,
+)
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +59,12 @@ def build_scheduler(jobs: MarketJobs) -> BackgroundScheduler:
         next_run_time=now,
     )
     scheduler.add_job(jobs.initial_sync, id="initial_sync", next_run_time=now)
+    scheduler.add_job(
+        jobs.update_profiles,
+        exchange_cron(day_of_week="sat", hour=6, minute=0),
+        id="profiles",
+        next_run_time=now,
+    )
     return scheduler
 
 
@@ -71,6 +82,8 @@ def start_scheduler(settings: Settings) -> tuple[BackgroundScheduler, MarketJobs
         quotes=get_quote_provider(),
         history=get_history_provider(),
         daily_credit_limit=settings.twelvedata_daily_credits,
+        profiles=get_profile_provider(),
+        images=ImageFetcher(),
     )
     scheduler = build_scheduler(jobs)
     scheduler.start()

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     quote_provider: str = "finnhub"
     history_provider: str = "twelvedata"
+    profile_provider: str = "finnhub"
     finnhub_api_key: str = ""
     twelvedata_api_key: str = ""
     twelvedata_daily_credits: int = 800

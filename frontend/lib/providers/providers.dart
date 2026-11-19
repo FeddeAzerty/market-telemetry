@@ -9,7 +9,7 @@ import '../models/chart.dart';
 import '../models/company.dart';
 import '../models/market.dart';
 
-typedef ChartRequest = ({String? symbol, ChartRange range});
+typedef ChartRequest = ({String? symbol, ChartRange range, bool compare});
 
 const openMarketRefresh = Duration(seconds: 60);
 const closedMarketRefresh = Duration(minutes: 10);
@@ -54,7 +54,7 @@ final chartProvider = FutureProvider.autoDispose.family<PriceChart, ChartRequest
 ) async {
   final chart = await ref
       .watch(marketRepositoryProvider)
-      .chart(request.range, symbol: request.symbol);
+      .chart(request.range, symbol: request.symbol, compare: request.compare);
   if (request.range.isIntraday) ref.refreshWithMarket();
   return chart;
 });
@@ -79,7 +79,7 @@ class CompaniesQueryNotifier extends Notifier<CompaniesQuery> {
   void goToPage(int page) => state = state.copyWith(page: page);
 
   static bool _defaultAscending(CompanySort sort) =>
-      sort != CompanySort.changePct && sort != CompanySort.price;
+      !{CompanySort.changePct, CompanySort.price, CompanySort.marketCap}.contains(sort);
 }
 
 final companiesQueryProvider = NotifierProvider<CompaniesQueryNotifier, CompaniesQuery>(
@@ -97,4 +97,16 @@ final companyDetailProvider = FutureProvider.autoDispose.family<CompanyDetail, S
   final detail = await ref.watch(marketRepositoryProvider).company(symbol);
   ref.refreshWithMarket();
   return detail;
+});
+
+final breadthProvider = FutureProvider.autoDispose<MarketBreadth>((ref) async {
+  final breadth = await ref.watch(marketRepositoryProvider).breadth();
+  ref.refreshWithMarket();
+  return breadth;
+});
+
+final heatmapProvider = FutureProvider.autoDispose<Heatmap>((ref) async {
+  final heatmap = await ref.watch(marketRepositoryProvider).heatmap();
+  ref.refreshWithMarket();
+  return heatmap;
 });

@@ -31,6 +31,8 @@ class PriceChart {
     required this.baseline,
     required this.change,
     required this.changePct,
+    this.benchmarkSymbol,
+    this.benchmark,
   });
 
   factory PriceChart.fromJson(Json json) => PriceChart(
@@ -41,6 +43,8 @@ class PriceChart {
     baseline: readDoubleOrNull(json['baseline']),
     change: readDoubleOrNull(json['change']),
     changePct: readDoubleOrNull(json['change_pct']),
+    benchmarkSymbol: json['benchmark_symbol'] as String?,
+    benchmark: (json['benchmark'] as List<Object?>?)?.map(readDoubleOrNull).toList(),
   );
 
   final String symbol;
@@ -50,4 +54,8 @@ class PriceChart {
   final double? baseline;
   final double? change;
   final double? changePct;
+  final String? benchmarkSymbol;
+  final List<double?>? benchmark;
+
+  bool get hasBenchmark => (benchmark?.whereType<double>().length ?? 0) >= 2;
 }
