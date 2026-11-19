@@ -1,13 +1,12 @@
 from datetime import datetime
 
-from app.core.market_hours import latest_trading_day, session_bounds
+from app.core.market_hours import latest_session_open
 from app.models import Quote
 from app.schemas.market import QuoteOut
 
 
 def stale_cutoff(now: datetime) -> datetime:
-    opens, _ = session_bounds(latest_trading_day(now))
-    return opens
+    return latest_session_open(now)
 
 
 def quote_out(quote: Quote | None, now: datetime) -> QuoteOut | None:

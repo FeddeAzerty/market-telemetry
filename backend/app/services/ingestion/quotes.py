@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import NamedTuple
 
 from sqlalchemy import func, or_, select
@@ -23,6 +24,7 @@ def select_targets(
     symbols: Sequence[str] | None = None,
     missing_only: bool = False,
     benchmark_only: bool = False,
+    stale_before: datetime | None = None,
 ) -> list[Target]:
     stmt = (
         select(Instrument.id, Instrument.symbol, Instrument.is_benchmark)
@@ -36,7 +38,9 @@ def select_targets(
     )
     if symbols:
         stmt = stmt.where(Instrument.symbol.in_(symbols))
-    if missing_only:
+    if stale_before is not None:
+        stmt = stmt.where(or_(Quote.instrument_id.is_(None), Quote.as_of < stale_before))
+    elif missing_only:
         stmt = stmt.where(Quote.instrument_id.is_(None))
     if benchmark_only:
         stmt = stmt.where(Instrument.is_benchmark.is_(True))
@@ -86,9 +90,10 @@ def refresh_quotes(
     benchmark_only: bool = False,
     snapshots: bool = True,
     should_stop: StopCheck = never_stop,
+    stale_before: datetime | None = None,
 ) -> RunStats:
     with session_factory() as session:
-        targets = select_targets(session, symbols, missing_only, benchmark_only)
+        targets = select_targets(session, symbols, missing_only, benchmark_only, stale_before)
 
     with track_run(session_factory, job_name) as stats, session_factory() as session:
         for count, target in enumerate(targets, start=1):

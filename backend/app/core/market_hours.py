@@ -87,5 +87,10 @@ def latest_trading_day(moment: datetime) -> date:
     return day
 
 
+def latest_session_open(moment: datetime) -> datetime:
+    opens, _ = session_bounds(latest_trading_day(moment))
+    return opens
+
+
 def calendar_covers(year: int) -> bool:
     return year in CALENDAR_YEARS

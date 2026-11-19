@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.market_hours import (
     is_market_open,
     is_trading_day,
+    latest_session_open,
     session_bounds,
     to_exchange_time,
 )
@@ -121,6 +122,7 @@ class MarketJobs:
             self.session_factory,
             self.quotes,
             job_name="initial_sync",
-            missing_only=True,
+            stale_before=latest_session_open(self.clock()),
             should_stop=self.stopping,
         )
+        refresh_benchmark_intraday(self.session_factory, self.history)
