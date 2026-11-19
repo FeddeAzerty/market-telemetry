@@ -1,6 +1,6 @@
 # Market Telemetry
 
-A full-stack app for following the S&P 500 and its 503 constituent companies: live prices, daily movers and price charts, on web and mobile from one Flutter codebase.
+A full-stack app for following the S&P 500 and its 503 constituent companies: live prices, daily movers and price charts, on web, Android and Windows from one Flutter codebase.
 
 A Python backend collects market data from free providers on a schedule, respects their rate limits, and caches everything in PostgreSQL. The app only ever talks to that backend.
 
@@ -29,7 +29,7 @@ A Python backend collects market data from free providers on a schedule, respect
 ```mermaid
 flowchart LR
     subgraph Client
-        app["Flutter app<br/>web · Android · iOS"]
+        app["Flutter app<br/>web · Android · iOS · Windows"]
     end
     subgraph Backend["FastAPI backend"]
         api["REST API<br/>/api/v1"]
@@ -57,6 +57,7 @@ User requests never reach a market data provider. They read from PostgreSQL, whi
 | SPY intraday | Every 5 minutes while the market is open | 5-minute bars for the dashboard chart |
 | Close of day | Just after the close, including 1pm early closes | Final sweep, saves each company's daily bar, prunes old intraday data |
 | History fill | At startup and 18:00 | Fills or repairs one year of daily history within the daily API budget |
+| Catch-up | At startup | Refreshes any price that isn't from the latest trading session, plus SPY's latest 5-minute bars, so the backend recovers after downtime |
 
 The jobs know the NYSE calendar, including holidays and early closes. Every run is logged in the database, so the API can report freshness and a restart never loses progress.
 
@@ -67,7 +68,7 @@ The jobs know the NYSE calendar, including holidays and early closes. Every run 
 | API | Python 3.11, FastAPI, Pydantic v2 |
 | Data | PostgreSQL 16, SQLAlchemy 2.1, Alembic |
 | Jobs | APScheduler, httpx, tenacity |
-| App | Flutter, Riverpod 3, go_router, fl_chart |
+| App | Flutter (web, Android, iOS, Windows), Riverpod 3, go_router, fl_chart |
 | Market data | Finnhub (quotes), Twelve Data (history), behind a provider-agnostic interface |
 | Quality | pytest + respx, flutter_test, ruff, flutter analyze |
 
@@ -112,7 +113,7 @@ market-telemetry/
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - Python 3.11 or newer
-- Flutter 3.32 or newer (Android Studio for the Android emulator)
+- Flutter 3.32 or newer (Android Studio for the Android emulator; Visual Studio 2022 with "Desktop development with C++" for the Windows app)
 - Free API keys from [Finnhub](https://finnhub.io/register) and [Twelve Data](https://twelvedata.com/pricing)
 
 ### 1. Configure
@@ -144,13 +145,14 @@ uvicorn app.main:app --port 8000
 
 Interactive API docs are at http://localhost:8000/docs.
 
-On first start, the scheduler fetches a quote for every company (about 9 minutes) and fills a year of price history in the background (about 75 minutes, limited by Twelve Data's free tier of 8 calls per minute). The app works while this runs; charts fill in as history arrives.
+On first start, the scheduler fetches a quote for every company (about 9 minutes) and fills a year of price history in the background (about 75 minutes, limited by Twelve Data's free tier of 8 calls per minute). The app works while this runs; charts fill in as history arrives. After the backend has been off for a while, startup refreshes every out-of-date price the same way (SPY first).
 
 ### 4. Run the app
 
 ```bash
 cd frontend
 flutter pub get
+flutter run -d windows           # Windows desktop app
 flutter run                      # Android emulator or a connected device
 flutter run -d edge --web-port 8080   # or a browser (Chrome works too)
 ```
@@ -182,7 +184,7 @@ All endpoints are under `/api/v1` and documented at `/docs`.
 
 ```bash
 cd backend
-pytest                  # 137 tests, against a real PostgreSQL test database
+pytest                  # 138 tests, against a real PostgreSQL test database
 ruff check . && ruff format --check .
 
 cd frontend
@@ -227,3 +229,5 @@ python -m app.cli daily-bars [--date 2026-11-04]
 ## Disclaimer
 
 This project is for educational and portfolio purposes only. Market data may be delayed, incomplete or inaccurate. **Nothing here is financial advice**, and it should not be used to make investment decisions.
+
+S&P 500 is a trademark of S&P Dow Jones Indices LLC. This project is not affiliated with or endorsed by S&P Dow Jones Indices or any data provider.
