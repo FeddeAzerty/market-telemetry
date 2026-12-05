@@ -7,6 +7,7 @@ from app.core.market_hours import (
     calendar_covers,
     is_market_open,
     is_trading_day,
+    last_completed_session,
     latest_trading_day,
 )
 
@@ -72,6 +73,20 @@ def test_trading_days() -> None:
 )
 def test_latest_trading_day(moment: datetime, expected: date) -> None:
     assert latest_trading_day(moment) == expected
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        (ny(2026, 11, 4, 12, 0), date(2026, 11, 3)),
+        (ny(2026, 11, 4, 16, 0), date(2026, 11, 4)),
+        (ny(2026, 11, 8, 12, 0), date(2026, 11, 6)),
+        (ny(2026, 11, 27, 13, 30), date(2026, 11, 27)),
+    ],
+    ids=["during-session", "at-close", "weekend", "after-early-close"],
+)
+def test_last_completed_session(moment: datetime, expected: date) -> None:
+    assert last_completed_session(moment) == expected
 
 
 def test_calendar_covers_current_and_next_year() -> None:

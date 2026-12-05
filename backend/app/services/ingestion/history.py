@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core.market_hours import EXCHANGE_TZ
+from app.core.market_hours import EXCHANGE_TZ, last_completed_session
 from app.models import BarInterval, BarSource, Instrument, PriceBar, Quote
 from app.services.ingestion.quotes import Target
 from app.services.ingestion.runs import RunStats, SessionFactory, StopCheck, never_stop, track_run
@@ -13,7 +14,7 @@ from app.services.providers.base import AuthError, BarData, HistoryProvider, Pro
 
 DAILY_LOOKBACK = 260
 INTRADAY_LOOKBACK = 80
-STALE_AFTER = timedelta(days=7)
+TOP_UP_MARGIN = 5
 INTRADAY_RETENTION = timedelta(days=7)
 
 
@@ -80,9 +81,22 @@ def refresh_benchmark_intraday(
     return stats
 
 
+class HistoryTarget(NamedTuple):
+    instrument_id: int
+    symbol: str
+    is_benchmark: bool
+    latest: datetime | None
+    has_history: bool
+
+    def lookback(self, now: datetime, limit: int) -> int:
+        if self.latest is None or not self.has_history:
+            return limit
+        return min(limit, (now.date() - self.latest.date()).days + TOP_UP_MARGIN)
+
+
 def select_history_targets(
     session: Session, now: datetime, symbols: Sequence[str] | None = None
-) -> list[Target]:
+) -> list[HistoryTarget]:
     daily = (
         select(
             PriceBar.instrument_id,
@@ -94,21 +108,27 @@ def select_history_targets(
         .subquery()
     )
     stmt = (
-        select(Instrument.id, Instrument.symbol, Instrument.is_benchmark)
+        select(
+            Instrument.id,
+            Instrument.symbol,
+            Instrument.is_benchmark,
+            daily.c.latest,
+            func.coalesce(daily.c.provider_bars, 0) > 0,
+        )
         .outerjoin(daily, daily.c.instrument_id == Instrument.id)
         .where(
             or_(Instrument.is_sp500_member.is_(True), Instrument.is_benchmark.is_(True)),
             or_(
                 daily.c.instrument_id.is_(None),
                 daily.c.provider_bars == 0,
-                daily.c.latest < now - STALE_AFTER,
+                daily.c.latest < daily_ts(last_completed_session(now)),
             ),
         )
         .order_by(Instrument.is_benchmark.desc(), daily.c.latest.asc().nulls_first(), Instrument.symbol)
     )
     if symbols:
         stmt = stmt.where(Instrument.symbol.in_(symbols))
-    return [Target(*row) for row in session.execute(stmt)]
+    return [HistoryTarget(*row) for row in session.execute(stmt)]
 
 
 def backfill_daily(
@@ -129,7 +149,7 @@ def backfill_daily(
             if should_stop():
                 break
             try:
-                bars = provider.get_bars(target.symbol, BarInterval.DAILY, outputsize)
+                bars = provider.get_bars(target.symbol, BarInterval.DAILY, target.lookback(now, outputsize))
             except AuthError:
                 raise
             except ProviderError as exc:

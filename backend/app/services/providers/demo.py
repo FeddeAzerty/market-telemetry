@@ -8,8 +8,8 @@ from decimal import Decimal
 from functools import lru_cache
 
 from app.core.market_hours import (
-    EXCHANGE_TZ,
     is_trading_day,
+    last_completed_session,
     latest_trading_day,
     session_bounds,
 )
@@ -120,16 +120,6 @@ def intraday_nodes(symbol: str, day: date, open_: float, close: float, vol: floa
     )
 
 
-def previous_trading_day(day: date) -> date:
-    return latest_trading_day(datetime.combine(day, time.min, tzinfo=EXCHANGE_TZ))
-
-
-def last_completed_day(now: datetime) -> date:
-    day = latest_trading_day(now)
-    _, closes = session_bounds(day)
-    return day if now >= closes else previous_trading_day(day)
-
-
 class DemoMarket:
     name = NAME
 
@@ -192,7 +182,7 @@ class DemoMarket:
     def get_bars(self, symbol: str, interval: BarInterval, outputsize: int) -> list[BarData]:
         now = self.clock()
         if interval is BarInterval.DAILY:
-            sessions = self._sessions(symbol, last_completed_day(now), outputsize)
+            sessions = self._sessions(symbol, last_completed_session(now), outputsize)
             return [self._daily_bar(symbol, s) for s in sessions]
 
         day = latest_trading_day(now)
@@ -230,7 +220,7 @@ class DemoMarket:
 
     def get_profile(self, symbol: str) -> ProfileData:
         self._sector(symbol)
-        day = last_completed_day(self.clock())
+        day = last_completed_session(self.clock())
         _, closes = daily_path(symbol, self.sectors[symbol], day)
         shares = traits(symbol).shares
         return ProfileData(

@@ -3,10 +3,12 @@ from decimal import Decimal
 
 import pytest
 from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.market_hours import EXCHANGE_TZ
-from app.models import BarInterval, FetchRun, FetchStatus
+from app.models import BarInterval, BarSource, FetchRun, FetchStatus, Instrument
+from app.services.ingestion.history import upsert_bars
 from app.services.ingestion.quotes import refresh_quotes
 from app.services.ingestion.runs import SessionFactory
 from app.services.ingestion.seed import Constituent, seed_instruments
@@ -199,22 +201,47 @@ def test_cron_jobs_fire_on_new_york_time(session_factory: SessionFactory, quotes
     assert next_fire == OPEN.replace(minute=1)
 
 
-def test_initial_sync_catches_up_after_downtime(db: Session, session_factory: SessionFactory) -> None:
+EVENING = datetime(2026, 11, 18, 22, 35, tzinfo=EXCHANGE_TZ)
+TODAYS_CLOSE = datetime(2026, 11, 18, 16, 0, tzinfo=EXCHANGE_TZ)
+
+
+def downtime_setup(db: Session, session_factory: SessionFactory) -> FakeQuoteProvider:
     seed_instruments(
         db,
         [Constituent("AAA", "AAA Inc", "Energy", "Oil"), Constituent("BBB", "BBB Inc", "Energy", "Oil")],
     )
-    evening = datetime(2026, 11, 18, 22, 35, tzinfo=EXCHANGE_TZ)
-    todays_close = datetime(2026, 11, 18, 16, 0, tzinfo=EXCHANGE_TZ)
     two_weeks_ago = datetime(2026, 11, 4, 16, 0, tzinfo=EXCHANGE_TZ)
     earlier = FakeQuoteProvider(
-        {"SPY": quote("SPY", as_of=todays_close), "AAA": quote("AAA", as_of=two_weeks_ago)}
+        {"SPY": quote("SPY", as_of=TODAYS_CLOSE), "AAA": quote("AAA", as_of=two_weeks_ago)}
     )
     refresh_quotes(session_factory, earlier, symbols=["SPY", "AAA"])
-    provider = FakeQuoteProvider({s: quote(s, as_of=todays_close) for s in ("SPY", "AAA", "BBB")})
+    return FakeQuoteProvider({s: quote(s, as_of=TODAYS_CLOSE) for s in ("SPY", "AAA", "BBB")})
+
+
+def test_initial_sync_finishes_a_session_it_slept_through(
+    db: Session, session_factory: SessionFactory
+) -> None:
+    provider = downtime_setup(db, session_factory)
+    history = FakeHistoryProvider()
+    jobs = make_jobs(session_factory, provider, EVENING, history)
+
+    jobs.initial_sync()
+
+    assert provider.calls == ["SPY", "BBB", "AAA"]
+    assert jobs.session_recorded(TODAYS_CLOSE.date())
+    assert [(symbol, interval) for symbol, interval, _ in history.calls] == [("SPY", BarInterval.INTRADAY)]
+
+
+def test_initial_sync_only_refreshes_stale_prices_once_the_session_is_saved(
+    db: Session, session_factory: SessionFactory
+) -> None:
+    provider = downtime_setup(db, session_factory)
+    spy = db.scalar(select(Instrument.id).where(Instrument.symbol == "SPY"))
+    upsert_bars(db, spy, BarInterval.DAILY, [bar(TODAYS_CLOSE.date())], BarSource.EOD_QUOTE)
+    db.commit()
     history = FakeHistoryProvider()
 
-    make_jobs(session_factory, provider, evening, history).initial_sync()
+    make_jobs(session_factory, provider, EVENING, history).initial_sync()
 
     assert provider.calls == ["BBB", "AAA"]
     assert [(symbol, interval) for symbol, interval, _ in history.calls] == [("SPY", BarInterval.INTRADAY)]

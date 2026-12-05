@@ -7,11 +7,17 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/v1/health
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     envVars:
       - key: DATABASE_URL
         sync: false
       - key: CORS_ORIGINS
         sync: false
       - key: ENABLE_SCHEDULER
-        value: "false"
+        value: "true"
+      - key: QUOTE_PROVIDER
+        value: demo
+      - key: HISTORY_PROVIDER
+        value: demo
+      - key: PROFILE_PROVIDER
+        value: demo

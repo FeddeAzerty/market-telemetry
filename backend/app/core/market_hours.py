@@ -87,6 +87,16 @@ def latest_trading_day(moment: datetime) -> date:
     return day
 
 
+def previous_trading_day(day: date) -> date:
+    return latest_trading_day(datetime.combine(day, time.min, tzinfo=EXCHANGE_TZ))
+
+
+def last_completed_session(moment: datetime) -> date:
+    day = latest_trading_day(moment)
+    _, closes = session_bounds(day)
+    return day if moment >= closes else previous_trading_day(day)
+
+
 def latest_session_open(moment: datetime) -> datetime:
     opens, _ = session_bounds(latest_trading_day(moment))
     return opens

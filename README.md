@@ -180,18 +180,17 @@ The live demo runs entirely on free tiers:
 flowchart LR
     browser["Browser"] -- loads app --> pages["Cloudflare Pages<br/>Flutter web build"]
     browser -- HTTP/JSON --> api["Render<br/>FastAPI in Docker"]
-    api -- reads --> db[("Neon<br/>PostgreSQL")]
+    api -- "reads, and runs jobs while awake" --> db[("Neon<br/>PostgreSQL")]
     cron["GitHub Actions<br/>every 15 min on weekdays"] -- run-due --> db
-    ci["GitHub Actions CI<br/>test, migrate, deploy"] --> pages
-    ci --> db
+    ci["GitHub Actions CI<br/>test and deploy"] --> pages
 ```
 
 | Part | Service | How it works |
 | --- | --- | --- |
 | Web app | Cloudflare Pages | Built and published by CI on every push to `main` |
-| API | Render free web service | Runs `backend/Dockerfile` and deploys after CI passes. It sleeps after 15 minutes without visitors, so the app shows a "waking up" screen while it starts |
-| Database | Neon free PostgreSQL | CI applies migrations and reloads the constituents before each deploy |
-| Jobs | GitHub Actions | Runs `python -m app.cli run-due` every 15 minutes on weekdays |
+| API | Render free web service | Runs `backend/Dockerfile`, applies migrations on start, and deploys on every push to `main`. It sleeps after 15 minutes without visitors, so the app shows a "waking up" screen while it starts |
+| Jobs | Render and GitHub Actions | While awake, the API runs the scheduled jobs itself, and on waking it catches up on anything it missed in a few seconds. GitHub Actions also runs `python -m app.cli run-due` every 15 minutes on weekdays, so prices move even when nobody is visiting |
+| Database | Neon free PostgreSQL | |
 
 **Why simulated prices:** Finnhub's and Twelve Data's free plans are for personal use and don't allow showing their data on a public website. The hosted demo sets the providers to `demo` and says so on every page. Run the project locally with your own keys to see real prices.
 
@@ -259,6 +258,7 @@ python -m app.cli run-due                    # every scheduled job that is due r
 - **Hand-written heatmap layout:** a squarified treemap algorithm, unit-tested for exact areas, no overlaps and near-square tiles.
 - **Time zones handled explicitly:** market hours and job schedules run on New York time. Daily bars are keyed by trading date, and intraday data is stored in UTC.
 - **Restart-safe jobs:** runs save their progress as they go, stop cleanly between tickers, and are marked interrupted if the process dies.
+- **Jobs that catch up:** each job checks the database for what is missing (an unsaved trading session, a gap in daily history, an empty chart) rather than trusting the clock, so a sleeping server or a late scheduled run never leaves holes.
 
 ## Limitations
 

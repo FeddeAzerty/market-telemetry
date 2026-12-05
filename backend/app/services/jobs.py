@@ -134,14 +134,21 @@ class MarketJobs:
         )
 
     def initial_sync(self) -> None:
+        now = self.clock()
+        if not is_market_open(now) and not self.session_recorded(latest_trading_day(now)):
+            self.close_of_day()
+        else:
+            self.refresh_stale_quotes(now)
+        refresh_benchmark_intraday(self.session_factory, self.history)
+
+    def refresh_stale_quotes(self, now: datetime) -> None:
         refresh_quotes(
             self.session_factory,
             self.quotes,
             job_name="initial_sync",
-            stale_before=latest_session_open(self.clock()),
+            stale_before=latest_session_open(now),
             should_stop=self.stopping,
         )
-        refresh_benchmark_intraday(self.session_factory, self.history)
 
     def update_profiles(self) -> None:
         if self.profiles is None or self.images is None:

@@ -162,6 +162,18 @@ def test_backfill_refetches_stale_history(session_factory: SessionFactory, seede
     assert len(provider.calls) == 4
 
 
+def test_backfill_tops_up_missing_sessions_with_a_short_request(
+    session_factory: SessionFactory, seeded: dict[str, int]
+) -> None:
+    last_week = {s: [bar(date(2026, 10, 30))] for s in ("SPY", "AAA", "BBB", "CCC")}
+    backfill_daily(session_factory, FakeHistoryProvider(last_week), max_calls=10, now=NOW)
+    provider = FakeHistoryProvider(last_week)
+
+    backfill_daily(session_factory, provider, max_calls=10, now=NOW)
+
+    assert {outputsize for _, _, outputsize in provider.calls} == {(NOW.date() - date(2026, 10, 30)).days + 5}
+
+
 def test_eod_bars_never_overwrite_provider_bars(
     db: Session, session_factory: SessionFactory, seeded: dict[str, int]
 ) -> None:
