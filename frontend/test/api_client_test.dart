@@ -71,6 +71,23 @@ void main() {
       );
     });
 
+    test('a per-request timeout replaces the default one', () async {
+      final client = ApiClient(
+        baseUrl: 'http://api.test',
+        timeout: const Duration(milliseconds: 10),
+        httpClient: MockClient((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return http.Response('{"ok": true}', 200);
+        }),
+      );
+
+      expect(await client.getJson('/x', const {}, const Duration(seconds: 1)), {'ok': true});
+      await expectLater(
+        client.getJson('/x'),
+        throwsA(isA<ApiException>().having((e) => e.timedOut, 'timedOut', isTrue)),
+      );
+    });
+
     test('times out slow responses', () async {
       final client = ApiClient(
         baseUrl: 'http://api.test',
@@ -84,6 +101,16 @@ void main() {
       await expectLater(
         client.getJson('/x'),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', isNull)),
+      );
+    });
+  });
+
+  group('wakeRetry', () {
+    test('does not repeat a request that already waited the full wake-up time', () {
+      expect(wakeRetry(0, const ApiException('slow', timedOut: true)), isNull);
+      expect(
+        wakeRetry(0, const ApiException('down', statusCode: 503)),
+        const Duration(milliseconds: 500),
       );
     });
   });

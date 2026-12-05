@@ -143,6 +143,30 @@ def test_registry_builds_configured_providers() -> None:
     assert make_history_provider(settings).name == "twelvedata"
 
 
+def test_registry_builds_demo_providers_without_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services.providers import registry
+
+    settings = Settings(
+        quote_provider="demo",
+        history_provider="demo",
+        profile_provider="demo",
+        finnhub_api_key="",
+        twelvedata_api_key="",
+    )
+    cached = (registry.get_quote_provider, registry.get_history_provider, registry.get_profile_provider)
+    monkeypatch.setattr(registry, "get_settings", lambda: settings)
+    for function in cached:
+        function.cache_clear()
+    try:
+        provider = registry.get_quote_provider()
+        assert provider.name == "demo"
+        assert provider is registry.get_history_provider() is registry.get_profile_provider()
+        assert make_quote_provider(settings) is provider
+    finally:
+        for function in cached:
+            function.cache_clear()
+
+
 def test_registry_rejects_unknown_provider() -> None:
     with pytest.raises(ProviderConfigError, match="not supported"):
         make_quote_provider(Settings(quote_provider="bloomberg", finnhub_api_key="fk"))

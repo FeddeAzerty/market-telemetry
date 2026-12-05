@@ -1,0 +1,36 @@
+name: Market data
+
+on:
+  schedule:
+    - cron: "*/15 13-21 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: market-data
+  cancel-in-progress: false
+
+jobs:
+  run-due:
+    name: Run due jobs
+    if: vars.HOSTING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      QUOTE_PROVIDER: ${{ vars.QUOTE_PROVIDER || 'demo' }}
+      HISTORY_PROVIDER: ${{ vars.HISTORY_PROVIDER || 'demo' }}
+      PROFILE_PROVIDER: ${{ vars.PROFILE_PROVIDER || 'demo' }}
+      FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+      TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m app.cli run-due

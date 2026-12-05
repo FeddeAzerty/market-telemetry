@@ -15,6 +15,7 @@ from app.services.ingestion.history import (
 )
 from app.services.ingestion.profiles import refresh_profiles
 from app.services.ingestion.quotes import refresh_quotes
+from app.services.ingestion.runs import close_interrupted_runs
 from app.services.ingestion.seed import read_constituents, seed_instruments
 from app.services.jobs import MarketJobs
 from app.services.providers.registry import (
@@ -78,6 +79,24 @@ def cmd_profiles(args: argparse.Namespace) -> None:
         images.close()
 
 
+def cmd_run_due(_: argparse.Namespace) -> None:
+    interrupted = close_interrupted_runs(SessionLocal)
+    if interrupted:
+        log.warning("Marked %d unfinished job runs as interrupted", interrupted)
+    images = ImageFetcher()
+    try:
+        MarketJobs(
+            SessionLocal,
+            get_quote_provider(),
+            get_history_provider(),
+            daily_credit_limit=get_settings().twelvedata_daily_credits,
+            profiles=get_profile_provider(),
+            images=images,
+        ).run_due()
+    finally:
+        images.close()
+
+
 def cmd_intraday(_: argparse.Namespace) -> None:
     refresh_benchmark_intraday(SessionLocal, get_history_provider())
 
@@ -116,6 +135,9 @@ def main() -> None:
     daily = sub.add_parser("daily-bars", help="Build daily bars from stored quotes")
     daily.add_argument("--date", help="Trading date YYYY-MM-DD (defaults to the latest)")
     daily.set_defaults(func=cmd_daily_bars)
+
+    run_due = sub.add_parser("run-due", help="Run every scheduled job that is due right now")
+    run_due.set_defaults(func=cmd_run_due)
 
     args = parser.parse_args()
     args.func(args)

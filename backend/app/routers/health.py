@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import FetchRun
+from app.models import FetchRun, Quote
 from app.schemas.health import HealthResponse, JobStatus
+from app.services.providers import demo
 
 router = APIRouter(tags=["health"])
 
@@ -32,4 +33,5 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
         )
         for run in latest
     }
-    return HealthResponse(status="ok", database="ok", jobs=jobs)
+    demo_data = bool(db.scalar(select(exists().where(Quote.provider == demo.NAME))))
+    return HealthResponse(status="ok", database="ok", demo_data=demo_data, jobs=jobs)

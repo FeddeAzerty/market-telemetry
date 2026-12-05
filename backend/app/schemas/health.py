@@ -14,4 +14,5 @@ class JobStatus(BaseModel):
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     database: Literal["ok", "unavailable"]
+    demo_data: bool = False
     jobs: dict[str, JobStatus] = {}

@@ -4,7 +4,7 @@ A full-stack app for following the S&P 500 and its 503 constituent companies: li
 
 A Python backend collects market data from free providers on a schedule, respects their rate limits, and caches everything in PostgreSQL. The app only ever talks to that backend.
 
-> **Not financial advice.** This is an educational portfolio project. Prices come from free data tiers and may be delayed or incomplete.
+> **Not financial advice.** This is an educational portfolio project. Prices come from free data tiers and may be delayed or incomplete. The hosted demo uses simulated prices (see [Hosting](#hosting)).
 
 ## Screenshots
 
@@ -48,19 +48,19 @@ flowchart LR
     providers --> twelve
 ```
 
-User requests never reach a market data provider. They read from PostgreSQL, which the scheduled jobs keep up to date:
+User requests never reach a market data provider. They read from PostgreSQL, which the scheduled jobs keep up to date. Running locally, APScheduler runs these jobs inside the backend:
 
 | Job | When (New York time) | What it does |
 | --- | --- | --- |
 | SPY quote | Every minute while the market is open | Keeps the headline number fresh |
 | Quote sweep | Every 10 minutes while the market is open | Refreshes all 504 quotes, oldest first (~9 min at 55 calls/min) |
-| SPY intraday | Every 5 minutes while the market is open | 5-minute bars for the dashboard chart |
-| Close of day | Just after the close, including 1pm early closes | Final sweep, saves each company's daily bar, prunes old intraday data |
+| SPY intraday | Every 5 minutes while the market is open | 5-minute bars for the dashboard chart, and the last session's bars if they are missing |
+| Close of day | Just after the close, including 1pm early closes | Final sweep, saves each company's daily bar, prunes old intraday data. A session that was missed is finished on the next run |
 | History fill | At startup and 18:00 | Fills or repairs one year of daily history within the daily API budget |
 | Company profiles | At startup and Saturdays 06:00 | Market cap, website and logo for each company, refreshed weekly |
 | Catch-up | At startup | Refreshes any price that isn't from the latest trading session, plus SPY's latest 5-minute bars, so the backend recovers after downtime |
 
-The jobs know the NYSE calendar, including holidays and early closes. Every run is logged in the database, so the API can report freshness and a restart never loses progress.
+The jobs know the NYSE calendar, including holidays and early closes. Every run is logged in the database, so the API can report freshness and a restart never loses progress. Each job also checks for itself whether it is due, which lets the hosted version run them all from one command on a timer.
 
 ## Tech stack
 
@@ -69,6 +69,7 @@ The jobs know the NYSE calendar, including holidays and early closes. Every run 
 | API | Python 3.11, FastAPI, Pydantic v2 |
 | Data | PostgreSQL 16, SQLAlchemy 2.1, Alembic |
 | Jobs | APScheduler, httpx, tenacity |
+| Hosting | Docker, Render, Neon, Cloudflare Pages, GitHub Actions |
 | App | Flutter (web, Android, iOS, Windows), Riverpod 3, go_router, fl_chart |
 | Market data | Finnhub (quotes), Twelve Data (history), behind a provider-agnostic interface |
 | Quality | pytest + respx, flutter_test, ruff, flutter analyze |
@@ -77,7 +78,9 @@ The jobs know the NYSE calendar, including holidays and early closes. Every run 
 
 ```
 market-telemetry/
+├── .github/workflows/            CI, deploys and the scheduled market data job
 ├── docker-compose.yml            PostgreSQL (port 5433) with an auto-created test database
+├── render.yaml                   Render blueprint for the hosted API
 ├── .env.example                  Configuration template
 ├── backend/
 │   ├── app/
@@ -86,7 +89,7 @@ market-telemetry/
 │   │   ├── schemas/              Pydantic response models
 │   │   ├── routers/              API endpoints
 │   │   ├── services/
-│   │   │   ├── providers/        Finnhub and Twelve Data adapters
+│   │   │   ├── providers/        Finnhub and Twelve Data adapters, simulated demo market
 │   │   │   ├── http/             Rate limiter and retrying HTTP client
 │   │   │   ├── ingestion/        Seeding, quote sweeps, history, run tracking
 │   │   │   ├── queries/          Read-side logic for the API
@@ -96,6 +99,7 @@ market-telemetry/
 │   │   └── main.py               FastAPI app
 │   ├── alembic/                  Database migrations
 │   ├── data/                     S&P 500 constituents CSV
+│   ├── Dockerfile                API image
 │   └── tests/                    Unit and API tests, recorded provider responses
 ├── frontend/
 │   ├── lib/
@@ -166,13 +170,45 @@ flutter run --dart-define=API_BASE_URL=https://example.com/api/v1
 
 For web, keep `--web-port 8080`: the backend's CORS settings allow that origin by default (`CORS_ORIGINS` in `.env`).
 
+## Hosting
+
+The live demo runs entirely on free tiers:
+
+```mermaid
+flowchart LR
+    browser["Browser"] -- loads app --> pages["Cloudflare Pages<br/>Flutter web build"]
+    browser -- HTTP/JSON --> api["Render<br/>FastAPI in Docker"]
+    api -- reads --> db[("Neon<br/>PostgreSQL")]
+    cron["GitHub Actions<br/>every 15 min on weekdays"] -- run-due --> db
+    ci["GitHub Actions CI<br/>test, migrate, deploy"] --> pages
+    ci --> db
+```
+
+| Part | Service | How it works |
+| --- | --- | --- |
+| Web app | Cloudflare Pages | Built and published by CI on every push to `main` |
+| API | Render free web service | Runs `backend/Dockerfile` and deploys after CI passes. It sleeps after 15 minutes without visitors, so the app shows a "waking up" screen while it starts |
+| Database | Neon free PostgreSQL | CI applies migrations and reloads the constituents before each deploy |
+| Jobs | GitHub Actions | Runs `python -m app.cli run-due` every 15 minutes on weekdays |
+
+**Why simulated prices:** Finnhub's and Twelve Data's free plans are for personal use and don't allow showing their data on a public website. The hosted demo sets the providers to `demo` and says so on every page. Run the project locally with your own keys to see real prices.
+
+GitHub pauses scheduled workflows in public repositories after 60 days without activity. If the demo's prices stop moving, re-enable the "Market data" workflow in the Actions tab.
+
+To host your own copy:
+
+1. Create a free Neon project and copy its connection string.
+2. In the GitHub repository settings, add the secrets `DATABASE_URL`, `CLOUDFLARE_API_TOKEN` (permission: Account, Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`, and the variables `HOSTING_ENABLED=true` and `API_BASE_URL=https://<your-service>.onrender.com/api/v1`.
+3. On Render, create a Blueprint from this repository and set `DATABASE_URL` and `CORS_ORIGINS=https://<your-project>.pages.dev`.
+4. Run the CI workflow, then run "Market data" once to fill a year of history.
+
 ## API
 
 All endpoints are under `/api/v1` and documented at `/docs`.
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/health` | Database status and the latest run of each job |
+| GET | `/health` | Database status, the latest run of each job, and whether prices are simulated |
 | GET | `/market/summary` | S&P 500 proxy (SPY) quote, market open/closed, last refresh |
 | GET | `/market/chart?range=1D\|1M\|1Y` | SPY price series |
 | GET | `/market/movers?limit=5` | Top gainers and losers |
@@ -188,15 +224,15 @@ All endpoints are under `/api/v1` and documented at `/docs`.
 
 ```bash
 cd backend
-pytest                  # 176 tests, against a real PostgreSQL test database
+pytest                  # 194 tests, against a real PostgreSQL test database
 ruff check . && ruff format --check .
 
 cd frontend
-flutter test            # 64 tests
+flutter test            # 71 tests
 flutter analyze
 ```
 
-Backend tests use recorded responses from the real provider APIs, so they never hit the network or spend API credits. Flutter widget tests run the full app (UI, state, API client, JSON parsing) against recorded responses from the real backend.
+GitHub Actions runs all of these on every push. Backend tests use recorded responses from the real provider APIs, so they never hit the network or spend API credits. Flutter widget tests run the full app (UI, state, API client, JSON parsing) against recorded responses from the real backend.
 
 ## Manual commands
 
@@ -208,12 +244,14 @@ python -m app.cli backfill [--max-calls 50] [--symbols AAPL]
 python -m app.cli intraday                   # SPY 5-minute bars
 python -m app.cli daily-bars [--date 2026-11-04]
 python -m app.cli profiles [--symbols AAPL]   # market cap, website and logo
+python -m app.cli run-due                    # every scheduled job that is due right now
 ```
 
 ## Engineering highlights
 
 - **Rate limits respected:** a shared, thread-safe limiter per provider runs just under each free tier's limit. Temporary failures retry with exponential backoff and jitter, and a 429 pauses every job using that provider for a full rate-limit window. Twelve Data's daily budget is counted from the database, so restarts can't overspend it.
-- **Provider-agnostic:** quotes and history are separate interfaces, chosen in `.env`. Adding another provider means one adapter file.
+- **Provider-agnostic:** quotes, history and profiles are separate interfaces, chosen in `.env`. Adding another provider means one adapter file.
+- **Simulated market for the demo:** the `demo` provider generates repeatable prices from random walks with market and sector moves, so sectors rise and fall together like real ones. It plugs into the same interfaces, so the hosted demo needs no API keys and doesn't republish anyone's data.
 - **Exact prices:** stored as `NUMERIC`, never floats.
 - **Light logos:** logos are fetched once, shrunk to 128 px (about 5 KB each, down from about 50 KB) and served by the API with `ETag` caching, so the app never calls the data provider directly.
 - **Hand-written heatmap layout:** a squarified treemap algorithm, unit-tested for exact areas, no overlaps and near-square tiles.
@@ -223,10 +261,10 @@ python -m app.cli profiles [--symbols AAPL]   # market cap, website and logo
 ## Limitations
 
 - The S&P 500 index itself requires a paid data plan, so the app shows the SPY ETF, which tracks it closely, and labels it clearly.
-- Company intraday charts are built from the backend's own quote samples (about every 10 minutes); SPY gets true 5-minute bars.
+- Company intraday charts are built from the backend's own quote samples (about every 10 minutes locally, every 15 minutes in the hosted demo); SPY gets true 5-minute bars.
 - Free-tier data may be delayed.
 - iOS builds require a Mac.
-- For static web hosting, build with `flutter build web --pwa-strategy=none` and rewrite unknown paths to `index.html`.
+- The hosted demo's server sleeps when idle, so the first visit can take up to a minute.
 
 ## Data sources
 

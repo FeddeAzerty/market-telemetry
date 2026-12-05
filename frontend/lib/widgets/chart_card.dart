@@ -28,7 +28,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
 
   String _intervalNote(PriceChart chart) => switch (chart.interval) {
     '5min' => '5-minute bars',
-    'sampled' => 'Sampled about every 10 minutes',
+    'sampled' => 'Prices sampled through the day',
     _ => 'Daily closes',
   };
 

@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/env.dart';
 import '../core/api_client.dart';
+import '../core/retry.dart';
 import '../data/market_repository.dart';
 import '../models/chart.dart';
 import '../models/company.dart';
 import '../models/market.dart';
+import '../models/server_status.dart';
 
 typedef ChartRequest = ({String? symbol, ChartRange range, bool compare});
 
@@ -34,6 +36,11 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 final marketRepositoryProvider = Provider<MarketRepository>(
   (ref) => MarketRepository(ref.watch(apiClientProvider)),
+);
+
+final serverStatusProvider = FutureProvider<ServerStatus>(
+  (ref) => ref.watch(marketRepositoryProvider).serverStatus(),
+  retry: wakeRetry,
 );
 
 final marketSummaryProvider = FutureProvider.autoDispose<MarketSummary>((ref) async {

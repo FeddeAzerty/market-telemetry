@@ -4,10 +4,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
+  const ApiException(this.message, {this.statusCode, this.timedOut = false});
 
   final String message;
   final int? statusCode;
+  final bool timedOut;
 
   bool get isClientError => statusCode != null && statusCode! >= 400 && statusCode! < 500;
 
@@ -38,14 +39,18 @@ class ApiClient {
     return params.isEmpty ? uri : uri.replace(queryParameters: params);
   }
 
-  Future<Object?> getJson(String path, [Map<String, Object?> query = const {}]) async {
+  Future<Object?> getJson(
+    String path, [
+    Map<String, Object?> query = const {},
+    Duration? timeout,
+  ]) async {
     final http.Response response;
     try {
       response = await _http
           .get(uriFor(path, query), headers: {'Accept': 'application/json'})
-          .timeout(timeout);
+          .timeout(timeout ?? this.timeout);
     } on TimeoutException {
-      throw const ApiException('The server took too long to respond.');
+      throw const ApiException('The server took too long to respond.', timedOut: true);
     } on http.ClientException {
       throw const ApiException('Could not reach the server.');
     }

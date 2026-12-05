@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from apscheduler.triggers.cron import CronTrigger
@@ -10,6 +11,7 @@ from app.services.ingestion.quotes import refresh_quotes
 from app.services.ingestion.runs import SessionFactory
 from app.services.ingestion.seed import Constituent, seed_instruments
 from app.services.jobs import INTRADAY_RESERVE, MarketJobs
+from app.services.providers.base import BarData
 from app.services.scheduler import build_scheduler
 from tests.helpers import (
     FakeHistoryProvider,
@@ -60,11 +62,22 @@ def test_benchmark_quote_fetches_only_spy(session_factory: SessionFactory, quote
 def test_benchmark_intraday_runs_shortly_after_close(
     session_factory: SessionFactory, quotes: FakeQuoteProvider
 ) -> None:
-    history = FakeHistoryProvider()
+    last_bar = AFTER_CLOSE.replace(hour=15, minute=55).astimezone(UTC)
+    history = FakeHistoryProvider({"SPY": [BarData(last_bar, *[Decimal("600")] * 4, 1000)]})
     make_jobs(session_factory, quotes, AFTER_CLOSE, history).benchmark_intraday()
     make_jobs(session_factory, quotes, AFTER_CLOSE.replace(hour=17), history).benchmark_intraday()
 
     assert len(history.calls) == 1
+
+
+def test_benchmark_intraday_fills_in_a_missed_session(
+    session_factory: SessionFactory, quotes: FakeQuoteProvider
+) -> None:
+    history = FakeHistoryProvider()
+
+    make_jobs(session_factory, quotes, CLOSED, history).benchmark_intraday()
+
+    assert [(symbol, interval) for symbol, interval, _ in history.calls] == [("SPY", BarInterval.INTRADAY)]
 
 
 @pytest.mark.parametrize(
@@ -73,17 +86,50 @@ def test_benchmark_intraday_runs_shortly_after_close(
         (AFTER_CLOSE, True),
         (AFTER_CLOSE.replace(hour=13), False),
         (EARLY_CLOSE_DAY, True),
-        (EARLY_CLOSE_DAY.replace(hour=16), False),
-        (CLOSED.replace(hour=16, minute=5), False),
+        (CLOSED.replace(hour=16, minute=5), True),
     ],
-    ids=["regular-close", "13:05-normal-day", "early-close", "16:05-early-day", "weekend"],
+    ids=["regular-close", "market-open", "early-close", "weekend-catch-up"],
 )
-def test_close_of_day_runs_once_after_the_real_close(
+def test_close_of_day_finishes_a_session_that_was_not_recorded(
     db: Session, session_factory: SessionFactory, quotes: FakeQuoteProvider, now: datetime, runs: bool
 ) -> None:
     make_jobs(session_factory, quotes, now).close_of_day()
 
     assert bool(quotes.calls) is runs
+
+
+def test_close_of_day_runs_once_per_session(
+    db: Session, session_factory: SessionFactory, quotes: FakeQuoteProvider
+) -> None:
+    jobs = make_jobs(session_factory, quotes, AFTER_CLOSE)
+
+    jobs.close_of_day()
+    jobs.close_of_day()
+
+    assert quotes.calls == ["SPY", "AAA"]
+    assert jobs.session_recorded(AFTER_CLOSE.date())
+
+
+def test_run_due_runs_every_job_that_is_due(
+    db: Session, session_factory: SessionFactory, quotes: FakeQuoteProvider
+) -> None:
+    from app.services.providers.base import ProfileData
+
+    history = FakeHistoryProvider()
+    profiles = FakeProfileProvider({"AAA": ProfileData("AAA", None, None, None, None)})
+    jobs = MarketJobs(
+        session_factory, quotes, history, 800, clock=lambda: OPEN, profiles=profiles, images=FakeImages()
+    )
+
+    jobs.run_due()
+
+    assert quotes.calls == ["SPY", "AAA"]
+    assert [(symbol, interval) for symbol, interval, _ in history.calls] == [
+        ("SPY", BarInterval.INTRADAY),
+        ("SPY", BarInterval.DAILY),
+        ("AAA", BarInterval.DAILY),
+    ]
+    assert profiles.calls == ["AAA"]
 
 
 def test_backfill_budget_counts_todays_history_calls(

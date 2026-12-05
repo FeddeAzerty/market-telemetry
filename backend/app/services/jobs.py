@@ -1,21 +1,16 @@
 import logging
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.market_hours import (
-    is_market_open,
-    is_trading_day,
-    latest_session_open,
-    session_bounds,
-    to_exchange_time,
-)
-from app.models import FetchRun
+from app.core.market_hours import is_market_open, latest_session_open, latest_trading_day
+from app.models import BarInterval, FetchRun, Instrument, PriceBar
 from app.services.ingestion.history import (
     backfill_daily,
+    daily_ts,
     prune_intraday,
     record_daily_bars,
     refresh_benchmark_intraday,
@@ -29,7 +24,6 @@ log = logging.getLogger(__name__)
 
 HISTORY_JOBS = ("daily_backfill", "benchmark_intraday")
 INTRADAY_RESERVE = 100
-CLOSE_WINDOW = timedelta(minutes=30)
 INTRADAY_GRACE = timedelta(minutes=10)
 
 
@@ -81,18 +75,35 @@ class MarketJobs:
         if is_market_open(self.clock()):
             refresh_quotes(self.session_factory, self.quotes, should_stop=self.stopping)
 
+    def benchmark_bar_since(self, interval: BarInterval, since: datetime) -> bool:
+        with self.session_factory() as session:
+            found = session.scalar(
+                select(PriceBar.id)
+                .join(Instrument, Instrument.id == PriceBar.instrument_id)
+                .where(
+                    Instrument.is_benchmark.is_(True),
+                    PriceBar.interval == interval,
+                    PriceBar.ts >= since,
+                )
+                .limit(1)
+            )
+        return found is not None
+
     def benchmark_intraday(self) -> None:
         now = self.clock()
-        if is_market_open(now) or is_market_open(now - INTRADAY_GRACE):
+        due = is_market_open(now) or is_market_open(now - INTRADAY_GRACE)
+        if due or not self.benchmark_bar_since(BarInterval.INTRADAY, latest_session_open(now)):
             refresh_benchmark_intraday(self.session_factory, self.history)
+
+    def session_recorded(self, day: date) -> bool:
+        return self.benchmark_bar_since(BarInterval.DAILY, daily_ts(day))
 
     def close_of_day(self) -> None:
         now = self.clock()
-        day = to_exchange_time(now).date()
-        if not is_trading_day(day):
+        if is_market_open(now):
             return
-        _, closes = session_bounds(day)
-        if not closes <= now < closes + CLOSE_WINDOW:
+        day = latest_trading_day(now)
+        if self.session_recorded(day):
             return
         refresh_quotes(
             self.session_factory,
@@ -142,3 +153,10 @@ class MarketJobs:
             now=self.clock(),
             should_stop=self.stopping,
         )
+
+    def run_due(self) -> None:
+        self.quote_sweep()
+        self.benchmark_intraday()
+        self.close_of_day()
+        self.daily_backfill()
+        self.update_profiles()

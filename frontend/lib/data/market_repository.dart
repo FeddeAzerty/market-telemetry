@@ -3,11 +3,17 @@ import '../models/chart.dart';
 import '../models/company.dart';
 import '../models/json.dart';
 import '../models/market.dart';
+import '../models/server_status.dart';
+
+const serverWakeTimeout = Duration(seconds: 90);
 
 class MarketRepository {
   const MarketRepository(this._api);
 
   final ApiClient _api;
+
+  Future<ServerStatus> serverStatus() async =>
+      ServerStatus.fromJson(await _api.getJson('/health', const {}, serverWakeTimeout) as Json);
 
   Future<MarketSummary> summary() async =>
       MarketSummary.fromJson(await _api.getJson('/market/summary') as Json);

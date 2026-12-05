@@ -1,11 +1,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from app.core.config import Settings, get_settings
 from app.services.http.client import ProviderHttpClient
 from app.services.http.rate_limiter import RateLimiter
-from app.services.providers import finnhub, twelvedata
+from app.services.ingestion.seed import read_constituents
+from app.services.providers import demo, finnhub, twelvedata
 from app.services.providers.base import HistoryProvider, ProfileProvider, QuoteProvider
 
 
@@ -39,9 +42,9 @@ SPECS = {
     ),
 }
 
-QUOTE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider}
-HISTORY_PROVIDERS = {"twelvedata": twelvedata.TwelveDataProvider}
-PROFILE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider}
+QUOTE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider, demo.NAME: demo.DemoMarket}
+HISTORY_PROVIDERS = {"twelvedata": twelvedata.TwelveDataProvider, demo.NAME: demo.DemoMarket}
+PROFILE_PROVIDERS = {"finnhub": finnhub.FinnhubProvider, demo.NAME: demo.DemoMarket}
 
 
 def build_http_client(name: str, settings: Settings) -> ProviderHttpClient:
@@ -66,19 +69,30 @@ def _choose(setting: str, value: str, options: dict[str, type]) -> str:
     return name
 
 
+@lru_cache
+def demo_market(constituents_csv: Path) -> demo.DemoMarket:
+    return demo.DemoMarket({c.symbol: c.sector or None for c in read_constituents(constituents_csv)})
+
+
+def _make(
+    setting: str, value: str, options: dict[str, type], settings: Settings, http: ProviderHttpClient | None
+) -> Any:
+    name = _choose(setting, value, options)
+    if name == demo.NAME:
+        return demo_market(settings.constituents_csv)
+    return options[name](http or build_http_client(name, settings))
+
+
 def make_quote_provider(settings: Settings, http: ProviderHttpClient | None = None) -> QuoteProvider:
-    name = _choose("QUOTE_PROVIDER", settings.quote_provider, QUOTE_PROVIDERS)
-    return QUOTE_PROVIDERS[name](http or build_http_client(name, settings))
+    return _make("QUOTE_PROVIDER", settings.quote_provider, QUOTE_PROVIDERS, settings, http)
 
 
 def make_history_provider(settings: Settings, http: ProviderHttpClient | None = None) -> HistoryProvider:
-    name = _choose("HISTORY_PROVIDER", settings.history_provider, HISTORY_PROVIDERS)
-    return HISTORY_PROVIDERS[name](http or build_http_client(name, settings))
+    return _make("HISTORY_PROVIDER", settings.history_provider, HISTORY_PROVIDERS, settings, http)
 
 
 def make_profile_provider(settings: Settings, http: ProviderHttpClient | None = None) -> ProfileProvider:
-    name = _choose("PROFILE_PROVIDER", settings.profile_provider, PROFILE_PROVIDERS)
-    return PROFILE_PROVIDERS[name](http or build_http_client(name, settings))
+    return _make("PROFILE_PROVIDER", settings.profile_provider, PROFILE_PROVIDERS, settings, http)
 
 
 @lru_cache
@@ -86,19 +100,23 @@ def shared_http_client(name: str) -> ProviderHttpClient:
     return build_http_client(name, get_settings())
 
 
+def _shared_http(name: str) -> ProviderHttpClient | None:
+    return None if name.lower() == demo.NAME else shared_http_client(name.lower())
+
+
 @lru_cache
 def get_quote_provider() -> QuoteProvider:
     settings = get_settings()
-    return make_quote_provider(settings, shared_http_client(settings.quote_provider.lower()))
+    return make_quote_provider(settings, _shared_http(settings.quote_provider))
 
 
 @lru_cache
 def get_history_provider() -> HistoryProvider:
     settings = get_settings()
-    return make_history_provider(settings, shared_http_client(settings.history_provider.lower()))
+    return make_history_provider(settings, _shared_http(settings.history_provider))
 
 
 @lru_cache
 def get_profile_provider() -> ProfileProvider:
     settings = get_settings()
-    return make_profile_provider(settings, shared_http_client(settings.profile_provider.lower()))
+    return make_profile_provider(settings, _shared_http(settings.profile_provider))

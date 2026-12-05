@@ -19,6 +19,7 @@ Json fixture(String name) => jsonDecode(fixtureText(name)) as Json;
 const testBaseUrl = 'http://api.test/api/v1';
 
 final fixtureRoutes = <String, String>{
+  '/api/v1/health': 'health',
   '/api/v1/market/summary': 'market_summary',
   '/api/v1/market/chart': 'spy_chart_1d',
   '/api/v1/market/movers': 'movers',
@@ -34,15 +35,21 @@ final fixtureRoutes = <String, String>{
 };
 
 class FakeBackend {
-  FakeBackend({this.overrides = const {}});
+  FakeBackend({this.overrides = const {}, this.delays = const {}, Set<String> failing = const {}})
+    : failing = {...failing};
 
   final Map<String, Json> overrides;
+  final Map<String, Duration> delays;
+  final Set<String> failing;
   final requests = <Uri>[];
 
   Iterable<Uri> requestsTo(String path) => requests.where((u) => u.path == '/api/v1$path');
 
   http.Client get client => MockClient((request) async {
     requests.add(request.url);
+    final delay = delays[request.url.path];
+    if (delay != null) await Future<void>.delayed(delay);
+    if (failing.contains(request.url.path)) return http.Response('', 503);
     final compare = request.url.queryParameters['compare'] == 'true';
     final override = overrides[request.url.path];
     if (override != null) {
@@ -64,12 +71,15 @@ Future<FakeBackend> pumpApp(
   WidgetTester tester, {
   Size size = const Size(1280, 900),
   Map<String, Json> overrides = const {},
+  Map<String, Duration> delays = const {},
+  Set<String> failing = const {},
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final backend = FakeBackend(overrides: overrides);
+  final backend = FakeBackend(overrides: overrides, delays: delays, failing: failing);
   await tester.pumpWidget(
     ProviderScope(
       retry: apiRetry,
@@ -81,7 +91,7 @@ Future<FakeBackend> pumpApp(
       child: const MarketTelemetryApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
   return backend;
 }
 

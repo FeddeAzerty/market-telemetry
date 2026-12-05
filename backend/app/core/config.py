@@ -2,11 +2,18 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
+
+
+def sqlalchemy_url(url: str) -> str:
+    for scheme in ("postgres://", "postgresql://"):
+        if url.startswith(scheme):
+            return "postgresql+psycopg2://" + url.removeprefix(scheme)
+    return url
 
 
 class Settings(BaseSettings):
@@ -22,6 +29,7 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5433
     postgres_test_db: str = "market_telemetry_test"
+    database_url_override: str = Field("", validation_alias="DATABASE_URL")
 
     quote_provider: str = "finnhub"
     history_provider: str = "twelvedata"
@@ -51,6 +59,8 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        if self.database_url_override:
+            return sqlalchemy_url(self.database_url_override)
         return self._url(self.postgres_db)
 
     @property
