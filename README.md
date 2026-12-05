@@ -4,6 +4,8 @@ A full-stack app for following the S&P 500 and its 503 constituent companies: li
 
 A Python backend collects market data from free providers on a schedule, respects their rate limits, and caches everything in PostgreSQL. The app only ever talks to that backend.
 
+**Live demo:** [market-telemetry.pages.dev](https://market-telemetry.pages.dev). It uses simulated prices, and the first load can take up to a minute while the free server wakes up.
+
 > **Not financial advice.** This is an educational portfolio project. Prices come from free data tiers and may be delayed or incomplete. The hosted demo uses simulated prices (see [Hosting](#hosting)).
 
 ## Screenshots
